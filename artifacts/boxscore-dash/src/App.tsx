@@ -1,13 +1,16 @@
 import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BottomNav } from "@/components/BottomNav";
 import { TodayScreen } from "@/pages/TodayScreen";
 import { FavoritesScreen } from "@/pages/FavoritesScreen";
 import { StandingsScreen } from "@/pages/StandingsScreen";
 import { useFavorites } from "@/hooks/useFavorites";
 
+const queryClient = new QueryClient();
+
 type Screen = "today" | "favorites" | "standings";
 
-function App() {
+function Dashboard() {
   const [activeScreen, setActiveScreen] = useState<Screen>("today");
   const { favorites, toggleFavorite, canAddMore } = useFavorites();
 
@@ -31,6 +34,14 @@ function App() {
       </div>
       <BottomNav activeScreen={activeScreen} onNavigate={setActiveScreen} />
     </div>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Dashboard />
+    </QueryClientProvider>
   );
 }
 

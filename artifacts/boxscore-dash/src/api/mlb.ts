@@ -1,0 +1,122 @@
+import { getTeam, DIVISION_MAP, DIVISION_ORDER } from "./teamMap";
+import type { Game, Division, StandingsEntry } from "@/types";
+
+const BASE = "https://statsapi.mlb.com/api/v1";
+
+function getTodayET(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function formatGameTime(utcDate: string): string {
+  return new Date(utcDate).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone: "America/New_York",
+  });
+}
+
+export async function fetchTodayGames(): Promise<Game[]> {
+  const date = getTodayET();
+  const res = await fetch(
+    `${BASE}/schedule?sportId=1&hydrate=linescore&date=${date}`
+  );
+  if (!res.ok) throw new Error(`MLB schedule fetch failed: ${res.status}`);
+
+  const data = await res.json();
+  const dates: Array<{ games: MLBGame[] }> = data.dates ?? [];
+  if (dates.length === 0) return [];
+
+  return dates[0].games.map((g) => {
+    const awayTeam = getTeam(g.teams.away.team.id);
+    const homeTeam = getTeam(g.teams.home.team.id);
+    const state = g.status.abstractGameState;
+    const ls = g.linescore;
+
+    let status: Game["status"] = "scheduled";
+    if (state === "Live") status = "live";
+    else if (state === "Final") status = "final";
+
+    let inning: string | undefined;
+    if (status === "live" && ls) {
+      const half = ls.isTopInning ? "Top" : "Bot";
+      inning = `${half} ${ls.currentInningOrdinal}`;
+    }
+
+    const hasScore = g.teams.away.score !== undefined;
+
+    return {
+      id: String(g.gamePk),
+      awayTeam: awayTeam.name,
+      awayTeamAbbr: awayTeam.abbr,
+      homeTeam: homeTeam.name,
+      homeTeamAbbr: homeTeam.abbr,
+      startTime: formatGameTime(g.gameDate),
+      status,
+      awayScore: hasScore ? g.teams.away.score : undefined,
+      homeScore: hasScore ? g.teams.home.score : undefined,
+      inning,
+    };
+  });
+}
+
+export async function fetchStandings(): Promise<Division[]> {
+  const season = new Date().getFullYear();
+  const res = await fetch(
+    `${BASE}/standings?leagueId=103,104&season=${season}&standingsTypes=regularSeason`
+  );
+  if (!res.ok) throw new Error(`MLB standings fetch failed: ${res.status}`);
+
+  const data = await res.json();
+  const records: MLBStandingsRecord[] = data.records ?? [];
+
+  const divMap: Record<number, StandingsEntry[]> = {};
+
+  for (const record of records) {
+    const divId = record.division.id;
+    const entries: StandingsEntry[] = record.teamRecords.map((tr) => {
+      const team = getTeam(tr.team.id);
+      return {
+        team: team.name,
+        abbr: team.abbr,
+        wins: tr.leagueRecord.wins,
+        losses: tr.leagueRecord.losses,
+        gamesBack: tr.gamesBack === "-" ? "-" : parseFloat(tr.gamesBack),
+      };
+    });
+    divMap[divId] = entries;
+  }
+
+  return DIVISION_ORDER.filter((id) => divMap[id]).map((id) => ({
+    name: DIVISION_MAP[id],
+    teams: divMap[id],
+  }));
+}
+
+interface MLBGame {
+  gamePk: number;
+  gameDate: string;
+  status: { abstractGameState: string };
+  teams: {
+    away: { team: { id: number; name: string }; score?: number };
+    home: { team: { id: number; name: string }; score?: number };
+  };
+  linescore?: {
+    currentInningOrdinal: string;
+    isTopInning: boolean;
+  };
+}
+
+interface MLBStandingsRecord {
+  division: { id: number };
+  teamRecords: Array<{
+    team: { id: number; name: string };
+    leagueRecord: { wins: number; losses: number };
+    gamesBack: string;
+  }>;
+}

@@ -20,9 +20,16 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 - `src/components/BottomNav.tsx` — Sticky bottom navigation with SVG icons
 - `src/components/TeamPicker.tsx` — Team selection list for favorites
 
-**Data:**
-- `src/data/mockData.ts` — All mock game and standings data + MLB_TEAMS list
+**Data (real MLB API):**
+- `src/api/mlb.ts` — Fetches live data from `statsapi.mlb.com` (free, no key required)
+  - `fetchTodayGames()` — today's schedule with linescore, auto-detects ET date
+  - `fetchStandings()` — full division standings for current season
+- `src/api/teamMap.ts` — Static team ID→abbreviation/name/division map (30 teams)
+- `src/hooks/useGames.ts` — React Query hook, refetches every 60s for live games
+- `src/hooks/useStandings.ts` — React Query hook, 5-min stale time
 - `src/hooks/useFavorites.ts` — localStorage-backed favorites state (max 3 teams)
+- `src/data/mockData.ts` — Re-exports MLB_TEAMS from teamMap (used by TeamPicker)
+- `src/types.ts` — Shared Game, Division, StandingsEntry types
 
 **Design:** Dark theme always active (dark class applied at mount), Tailwind CSS with custom HSL vars.
 

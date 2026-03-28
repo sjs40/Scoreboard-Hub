@@ -1,4 +1,4 @@
-import { Game } from "@/data/mockData";
+import type { Game } from "@/types";
 
 interface GameCardProps {
   game: Game;
