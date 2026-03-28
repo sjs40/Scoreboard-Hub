@@ -1,0 +1,104 @@
+Now wire the new Overview layer into the game detail screen.
+
+Goal:
+Create a clean, mobile-first game detail page structure that gives fast understanding first, then deeper explanation, then optional deep-dive sections.
+
+Important UX structure:
+Use this exact overall section order on the game detail page:
+
+1. Score / status header
+2. Sticky sub-nav with:
+   - Overview
+   - Explain
+   - Deep Dive
+   - optional Plays if that section already exists
+3. Overview section
+4. Explain section
+5. Deep Dive section
+6. Raw line score / key stats / detailed box score lower on the page
+
+Implement the OVERVIEW section with this exact internal order:
+
+A. Game Summary Strip
+B. Game Feel
+C. Why This Game Mattered
+D. Most Surprising Stat
+E. Win Profile Tags
+F. Team Comparison Card
+G. Game Control + Pressure vs Conversion
+
+Requirements:
+
+1) GAME SUMMARY STRIP
+Render a compact top card showing:
+- winner and final score
+- primary game-feel label
+- one key stat
+- one key takeaway
+
+Make this highly scannable on mobile.
+
+2) GAME FEEL
+Use the existing Game Feel output.
+Render:
+- primary label
+- up to 2 chips
+- one one-line explanation
+
+3) WHY THIS GAME MATTERED
+Render only if the signal is strong.
+Hide gracefully otherwise.
+
+4) MOST SURPRISING STAT
+Render as a compact card with:
+- title
+- bold stat line
+- one-line explanation
+
+5) WIN PROFILE TAGS
+Render up to 2 compact badges/chips.
+Do not show low-confidence tags.
+
+6) TEAM COMPARISON CARD
+Render a compact side-by-side card.
+Show:
+- runs
+- hits
+- errors
+- LOB
+- RISP
+- HR
+- BB
+- K
+
+Then show one short comparison insight.
+
+Keep this compact and readable on iPhone.
+
+7) GAME CONTROL + PRESSURE VS CONVERSION
+Render as one combined compact card, or two tightly-stacked mini-cards.
+
+For each team show:
+- control score + label
+- pressure/conversion label
+
+Include one short explanation if useful.
+
+8) SECTION LAYOUT / MOBILE UX
+- keep cards compact
+- strong visual hierarchy
+- do not let the top section become too tall
+- optimize for quick scanning
+- keep raw box score lower on the page
+- maintain consistent design language with the rest of the app
+
+9) FALLBACKS
+- hide any card whose output is weak or empty
+- do not render empty placeholders
+- if some stats are unavailable, render partial compact versions rather than breaking layout
+
+10) FINAL CHECK
+After implementing:
+- summarize which components were added/updated
+- explain any cards that conditionally hide
+- confirm the game detail page still feels clean on iPhone Safari

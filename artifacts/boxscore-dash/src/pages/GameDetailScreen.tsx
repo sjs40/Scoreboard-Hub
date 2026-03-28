@@ -1,7 +1,13 @@
+import { useState } from "react";
 import { useBoxscore } from "@/hooks/useBoxscore";
 import { useGameInterpretation } from "@/hooks/useGameInterpretation";
+import { useGameOverview } from "@/hooks/useGameOverview";
 import { useScoringPlays } from "@/hooks/useScoringPlays";
 import { ScoringPlaysCard } from "@/components/ScoringPlaysCard";
+import { GameSummaryStripCard } from "@/components/overview/GameSummaryStripCard";
+import { WinProfileTagsCard } from "@/components/overview/WinProfileTagsCard";
+import { TeamComparisonCard } from "@/components/overview/TeamComparisonCard";
+import { GameControlPressureCard } from "@/components/overview/GameControlPressureCard";
 import type { Game, BoxscorePlayer, LinescoreData } from "@/types";
 import type {
   GameInterpretation,
@@ -12,6 +18,8 @@ import type {
   WhyItMatteredResult,
   SurprisingStat,
 } from "@/utils/gameInterpretation";
+
+type Section = "overview" | "explain" | "deep-dive" | "plays";
 
 interface GameDetailScreenProps {
   game: Game;
@@ -533,37 +541,71 @@ function DetailSkeleton() {
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
+  const [activeSection, setActiveSection] = useState<Section>("overview");
+
   const { data: boxscore, isLoading, isError } = useBoxscore(game.id);
-  const {
-    data: interp,
-    isLoading: interpLoading,
-  } = useGameInterpretation(boxscore);
+  const { data: interp, isLoading: interpLoading } = useGameInterpretation(boxscore);
+  const overview = useGameOverview(boxscore, interp?.gameFeel.primaryLabel);
 
   const isFinalOrLive = game.status === "final" || game.status === "live";
-
   const { data: scoringPlaysData } = useScoringPlays(game.id, isFinalOrLive);
 
   const awayScore = boxscore?.linescore?.away.runs ?? game.awayScore;
   const homeScore = boxscore?.linescore?.home.runs ?? game.homeScore;
-  const hasScore = awayScore !== undefined && homeScore !== undefined;
+  const hasScore  = awayScore !== undefined && homeScore !== undefined;
+
+  const hasPlays = (scoringPlaysData?.plays.length ?? 0) > 0;
+
+  // Tab definitions — Plays is only shown once we know there are plays
+  const TABS: { id: Section; label: string }[] = [
+    { id: "overview",  label: "Overview"  },
+    { id: "explain",   label: "Explain"   },
+    { id: "deep-dive", label: "Deep Dive" },
+    ...(hasPlays ? [{ id: "plays" as Section, label: "Plays" }] : []),
+  ];
 
   return (
     <div className="min-h-screen">
-      {/* Back bar */}
-      <div
-        className="sticky z-20 bg-gray-950/95 backdrop-blur-sm border-b border-gray-800/60 px-4 flex items-center gap-3 py-3"
-        style={{ top: "env(safe-area-inset-top)" }}
-      >
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1.5 text-blue-400 text-sm font-medium active:opacity-60"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-          </svg>
-          Games
-        </button>
-        <GameStatusBadge game={game} />
+
+      {/* ── Sticky header: back bar + sub-nav ── */}
+      <div className="sticky z-20" style={{ top: "env(safe-area-inset-top, 0px)" }}>
+
+        {/* Back bar */}
+        <div className="bg-gray-950/95 backdrop-blur-sm border-b border-gray-800/60 px-4 flex items-center gap-3 py-3">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-1.5 text-blue-400 text-sm font-medium active:opacity-60"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+            Games
+          </button>
+          <GameStatusBadge game={game} />
+        </div>
+
+        {/* Sub-nav — only for final/live games */}
+        {isFinalOrLive && (
+          <div className="flex bg-gray-950/95 backdrop-blur-sm border-b border-gray-800/50">
+            {TABS.map((tab) => {
+              const active = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveSection(tab.id)}
+                  className={`flex-1 py-2.5 text-[11px] font-bold tracking-wide transition-colors relative ${
+                    active ? "text-white" : "text-gray-600 active:text-gray-400"
+                  }`}
+                >
+                  {tab.label}
+                  {active && (
+                    <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full bg-blue-500" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Score hero — always visible */}
@@ -604,54 +646,155 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
         </div>
       )}
 
-      {boxscore && (
-        <div className="px-4 pb-8 space-y-3">
+      {/* ── Section content (only once boxscore available) ── */}
+      {boxscore && isFinalOrLive && (
+        <>
 
-          {/* ── Interpretation sections (only for final/live games) ── */}
-          {isFinalOrLive && (
-            <>
-              {interpLoading && <InterpretationSkeleton />}
+          {/* ── OVERVIEW ────────────────────────────────────────── */}
+          {activeSection === "overview" && (
+            <div className="px-4 pb-8 space-y-3">
+
+              {/* Interpretation skeleton while loading */}
+              {interpLoading && !interp && <InterpretationSkeleton />}
+
+              {/* A. Game Summary Strip */}
+              {overview && (
+                <GameSummaryStripCard strip={overview.gameSummaryStrip} />
+              )}
 
               {interp && (
                 <>
-                  {/* 2. Game Feel */}
+                  {/* B. Game Feel */}
                   <GameFeelCard feel={interp.gameFeel} />
 
-                  {/* 3. Turning Point — hidden if null */}
-                  {interp.turningPoint && (
-                    <TurningPointCard tp={interp.turningPoint} game={game} />
-                  )}
-
-                  {/* 4. Impact Players — hidden if both lists empty */}
-                  <ImpactPlayersCard interp={interp} />
-
-                  {/* 5. Team Pressure */}
-                  <TeamPressureCard interp={interp} />
-
-                  {/* 6. Why This Game Mattered — hidden if null */}
+                  {/* C. Why This Game Mattered — hide if null or weak */}
                   {interp.whyItMattered && (
                     <WhyItMatteredCard why={interp.whyItMattered} />
                   )}
 
-                  {/* 7. Most Surprising Stat — hidden if null */}
+                  {/* D. Most Surprising Stat */}
                   {interp.mostSurprisingStat && (
                     <SurprisingStatCard stat={interp.mostSurprisingStat} />
                   )}
                 </>
               )}
 
-              {/* 8. Scoring Plays — shown when data arrives (may lag interpretation) */}
-              {scoringPlaysData && scoringPlaysData.plays.length > 0 && (
-                <ScoringPlaysCard
-                  game={game}
-                  plays={scoringPlaysData.plays}
-                  hasAnyVideo={scoringPlaysData.hasAnyVideo}
-                />
+              {/* E. Win Profile Tags */}
+              {overview && overview.winProfileTags.winnerTags.length > 0 && (
+                <WinProfileTagsCard result={overview.winProfileTags} />
               )}
-            </>
+
+              {/* F. Team Comparison */}
+              {overview && (
+                <TeamComparisonCard comparison={overview.teamComparison} />
+              )}
+
+              {/* G. Game Control + Pressure vs Conversion */}
+              {overview && (
+                <GameControlPressureCard overview={overview} />
+              )}
+            </div>
           )}
 
-          {/* 9. Line Score */}
+          {/* ── EXPLAIN ─────────────────────────────────────────── */}
+          {activeSection === "explain" && (
+            <div className="px-4 pb-8 space-y-3">
+              {interpLoading && !interp && <InterpretationSkeleton />}
+
+              {interp && (
+                <>
+                  {interp.turningPoint && (
+                    <TurningPointCard tp={interp.turningPoint} game={game} />
+                  )}
+                  <ImpactPlayersCard interp={interp} />
+                  <TeamPressureCard interp={interp} />
+                </>
+              )}
+
+              {!interpLoading && !interp && (
+                <div className="py-12 text-center">
+                  <p className="text-gray-600 text-sm">Analysis unavailable</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── DEEP DIVE ───────────────────────────────────────── */}
+          {activeSection === "deep-dive" && (
+            <div className="px-4 pb-8 space-y-3">
+
+              {/* Line Score */}
+              {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
+                <div className="rounded-2xl border border-gray-700/40 bg-gray-900 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-gray-700/40">
+                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Line Score</h3>
+                  </div>
+                  <div className="px-4 py-3">
+                    <LinescoreTable
+                      linescore={boxscore.linescore}
+                      awayAbbr={game.awayTeamAbbr}
+                      homeAbbr={game.homeTeamAbbr}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Key Stats */}
+              <KeyStatsCard game={game} boxscore={boxscore} />
+
+              {/* Pitching */}
+              {(boxscore.away.pitchers.length > 0 || boxscore.home.pitchers.length > 0) && (
+                <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-gray-700/40">
+                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Pitching</h3>
+                  </div>
+                  <div className="px-4 py-2 space-y-4">
+                    {boxscore.away.pitchers.length > 0 && (
+                      <PitchersCard pitchers={boxscore.away.pitchers} label={game.awayTeamAbbr} />
+                    )}
+                    {boxscore.home.pitchers.length > 0 && (
+                      <PitchersCard pitchers={boxscore.home.pitchers} label={game.homeTeamAbbr} />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Hitting */}
+              {(boxscore.away.batters.length > 0 || boxscore.home.batters.length > 0) && (
+                <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-gray-700/40">
+                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Hitting</h3>
+                  </div>
+                  <div className="px-4 py-2 space-y-4">
+                    {boxscore.away.batters.length > 0 && (
+                      <TopBattersCard batters={boxscore.away.batters} label={game.awayTeamAbbr} />
+                    )}
+                    {boxscore.home.batters.length > 0 && (
+                      <TopBattersCard batters={boxscore.home.batters} label={game.homeTeamAbbr} />
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── PLAYS ───────────────────────────────────────────── */}
+          {activeSection === "plays" && hasPlays && (
+            <div className="px-4 pb-8 space-y-3">
+              <ScoringPlaysCard
+                game={game}
+                plays={scoringPlaysData!.plays}
+                hasAnyVideo={scoringPlaysData!.hasAnyVideo}
+              />
+            </div>
+          )}
+
+        </>
+      )}
+
+      {/* Scheduled game — show minimal content below score hero */}
+      {boxscore && !isFinalOrLive && (
+        <div className="px-4 pb-8 space-y-3">
           {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
             <div className="rounded-2xl border border-gray-700/40 bg-gray-900 overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-700/40">
@@ -666,44 +809,6 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
               </div>
             </div>
           )}
-
-          {/* 9. Key Stats */}
-          {isFinalOrLive && <KeyStatsCard game={game} boxscore={boxscore} />}
-
-          {/* 10. Pitching */}
-          {(boxscore.away.pitchers.length > 0 || boxscore.home.pitchers.length > 0) && (
-            <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-700/40">
-                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Pitching</h3>
-              </div>
-              <div className="px-4 py-2 space-y-4">
-                {boxscore.away.pitchers.length > 0 && (
-                  <PitchersCard pitchers={boxscore.away.pitchers} label={game.awayTeamAbbr} />
-                )}
-                {boxscore.home.pitchers.length > 0 && (
-                  <PitchersCard pitchers={boxscore.home.pitchers} label={game.homeTeamAbbr} />
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 10. Hitting */}
-          {(boxscore.away.batters.length > 0 || boxscore.home.batters.length > 0) && (
-            <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-700/40">
-                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Hitting</h3>
-              </div>
-              <div className="px-4 py-2 space-y-4">
-                {boxscore.away.batters.length > 0 && (
-                  <TopBattersCard batters={boxscore.away.batters} label={game.awayTeamAbbr} />
-                )}
-                {boxscore.home.batters.length > 0 && (
-                  <TopBattersCard batters={boxscore.home.batters} label={game.homeTeamAbbr} />
-                )}
-              </div>
-            </div>
-          )}
-
         </div>
       )}
     </div>
