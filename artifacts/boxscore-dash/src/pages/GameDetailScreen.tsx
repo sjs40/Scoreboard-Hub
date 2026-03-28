@@ -1,5 +1,7 @@
 import { useBoxscore } from "@/hooks/useBoxscore";
 import { useGameInterpretation } from "@/hooks/useGameInterpretation";
+import { useScoringPlays } from "@/hooks/useScoringPlays";
+import { ScoringPlaysCard } from "@/components/ScoringPlaysCard";
 import type { Game, BoxscorePlayer, LinescoreData } from "@/types";
 import type {
   GameInterpretation,
@@ -537,10 +539,13 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
     isLoading: interpLoading,
   } = useGameInterpretation(boxscore);
 
+  const isFinalOrLive = game.status === "final" || game.status === "live";
+
+  const { data: scoringPlaysData } = useScoringPlays(game.id, isFinalOrLive);
+
   const awayScore = boxscore?.linescore?.away.runs ?? game.awayScore;
   const homeScore = boxscore?.linescore?.home.runs ?? game.homeScore;
   const hasScore = awayScore !== undefined && homeScore !== undefined;
-  const isFinalOrLive = game.status === "final" || game.status === "live";
 
   return (
     <div className="min-h-screen">
@@ -634,10 +639,19 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                   )}
                 </>
               )}
+
+              {/* 8. Scoring Plays — shown when data arrives (may lag interpretation) */}
+              {scoringPlaysData && scoringPlaysData.plays.length > 0 && (
+                <ScoringPlaysCard
+                  game={game}
+                  plays={scoringPlaysData.plays}
+                  hasAnyVideo={scoringPlaysData.hasAnyVideo}
+                />
+              )}
             </>
           )}
 
-          {/* 8. Line Score */}
+          {/* 9. Line Score */}
           {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
             <div className="rounded-2xl border border-gray-700/40 bg-gray-900 overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-700/40">

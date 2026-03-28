@@ -1,0 +1,102 @@
+Add a new “Scoring Plays” section to the game detail screen that lists all scoring plays and attaches a video clip when possible.
+
+Goal:
+Let users view every scoring play in the game, along with the updated score and a video clip or fallback highlight.
+
+Important constraints:
+- Use the MLB API / existing MLB data integration already in the app
+- Do not rely on fragile Baseball Savant URL guessing as the primary method
+- Use official game scoring-play data and game content/highlight metadata already available through MLB endpoints
+- Keep the UI mobile-first and compact for iPhone Safari
+- Be honest about match quality: do not imply an exact clip match unless the evidence is strong
+
+Implement the following:
+
+1) SCORING PLAY DATA
+Create or reuse a utility that fetches all scoring plays for a game.
+
+For each scoring play, capture:
+- playId
+- inning
+- halfInning
+- short description
+- awayScore
+- homeScore
+- batterName if available
+- event type if available
+
+2) HIGHLIGHT DATA
+Create or reuse a utility that fetches all available highlight/video items for the game.
+
+Capture per highlight item:
+- guid
+- title
+- description
+- video url or playback object
+- thumbnail url if available
+- any metadata that can help matching
+
+3) PLAY-TO-VIDEO MATCHING
+Build a reusable matching function that attaches the best available clip to each scoring play.
+
+Matching order:
+- first try exact guid === playId match
+- if that fails, use fuzzy matching based on:
+  - inning
+  - player/batter name
+  - event type
+  - description similarity
+- avoid assigning the same highlight clip to multiple different scoring plays unless there is no better option
+- if no good exact/fuzzy match is found, leave the play unmatched or attach a fallback game highlight only when it is clearly the best available option
+
+For each scoring play output:
+- exactVideoMatch boolean
+- fallbackUsed boolean
+- matchQuality: exact | fuzzy | none
+- videoTitle if available
+- videoUrl if available
+- thumbnailUrl if available
+
+4) UI
+Add a new card on the game detail screen titled:
+- Scoring Plays
+
+For each scoring play row, show:
+- inning / half inning
+- short play description
+- updated score after the play
+- optional player name
+- a button:
+  - Watch Clip (for exact/fuzzy match)
+  - Watch Highlight (for fallback)
+  - no button if no clip is available
+
+Optional:
+- show a small badge for match quality:
+  - Exact Clip
+  - Matched Highlight
+
+5) MOBILE UX
+- keep rows compact and readable
+- do not embed all videos directly in the list
+- open clips in a lightweight modal or new tab
+- support games with many scoring plays without making the page feel bloated
+
+6) FALLBACKS
+- if no clips are available, still render the scoring play list as text
+- optionally add a top-level “Watch all highlights” link if the game has highlights but individual matching is incomplete
+- hide only video controls when unavailable; do not hide the whole scoring play section
+
+7) CODE QUALITY
+- keep scoring-play fetch, highlight fetch, and matching logic in separate utilities
+- add comments where matching logic is non-obvious
+- do not rewrite unrelated parts of the app
+- keep TypeScript types clear and reusable
+
+8) FINAL OUTPUT
+After implementing:
+- summarize what was added
+- explain how scoring plays are fetched
+- explain how clip matching works
+- note exact vs fuzzy vs fallback behavior
+- confirm whether the implementation uses playId/guid matching first
