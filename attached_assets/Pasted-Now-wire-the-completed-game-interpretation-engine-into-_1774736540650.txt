@@ -1,0 +1,161 @@
+Now wire the completed game interpretation engine into the game detail screen.
+
+Goal:
+Add a smart, compact interpretation layer to the game detail page UI.
+
+Important constraints:
+- Keep the layout mobile-first for iPhone Safari
+- Keep UI compact, readable, and card-based
+- Do not dump too much data on screen
+- Favor short labels, chips, and one-line explanations
+- Reuse the interpretation utilities already built
+- Keep the raw box score lower on the page; interpretation should come first
+
+Add these sections to the game detail screen in this exact order:
+
+1. score/status header
+2. Game Feel
+3. Turning Point
+4. Impact Players
+5. Team Pressure / Missed Chances
+6. Why This Game Mattered
+7. Most Surprising Stat
+8. line score
+9. key stats
+10. detailed box score sections
+
+-----------------------------------
+SECTION 1: GAME FEEL
+-----------------------------------
+
+Create a compact card near the top of the page.
+
+Display:
+- primary game-feel label prominently
+- up to 2 supporting chips
+- one one-sentence summary
+
+Examples:
+- Tight Game
+- Closer Than Final Score
+- Late Pressure
+
+Keep this visually compact and strong.
+
+-----------------------------------
+SECTION 2: TURNING POINT
+-----------------------------------
+
+Add a Turning Point card.
+
+Display:
+- title: Turning Point
+- inning / half inning
+- player name
+- event summary
+- one-sentence “why it mattered”
+
+If no turning point can be reliably generated, hide the card gracefully.
+
+-----------------------------------
+SECTION 3: IMPACT PLAYERS
+-----------------------------------
+
+Add an Impact Players card with two compact subsections:
+- Top Performers
+- Tough Nights
+
+Display max 2 or 3 rows in each subsection.
+
+Each row should show:
+- player name
+- team abbreviation / team name
+- compact stat line
+- badge / label
+- optional subtle impact score
+
+Keep it scannable on a phone.
+
+-----------------------------------
+SECTION 4: TEAM PRESSURE / MISSED CHANCES
+-----------------------------------
+
+Add a Team Pressure card.
+
+For each team, show:
+- team name
+- one interpretation label
+- one short explanation
+
+Examples:
+- Threatened Often
+- Missed Chances
+- Efficient Scoring
+- Couldn’t Cash In
+
+If useful, include one small supporting stat snippet like:
+- Left 10 on base
+- 2-for-11 with RISP
+- 6 runs on 7 hits
+
+-----------------------------------
+SECTION 5: WHY THIS GAME MATTERED
+-----------------------------------
+
+Add a small single-card section.
+
+Display:
+- tag
+- one short explanation
+
+Examples:
+- Division Battle
+- Streak Snapped
+- Rubber Match
+- Ace Duel
+
+Hide it if there is not enough reliable context.
+
+-----------------------------------
+SECTION 6: MOST SURPRISING STAT
+-----------------------------------
+
+Add a compact card.
+
+Display:
+- title like “Most Surprising Stat”
+- one bold stat line
+- one short explanation
+
+Examples:
+- Won despite being outhit 11-6
+- Scored 6 runs on only 5 hits
+
+-----------------------------------
+LAYOUT / STYLING RULES
+-----------------------------------
+
+- Use compact stacked cards
+- Use existing design language
+- Use readable typography and spacing
+- Use chips / badges sparingly
+- Avoid long paragraphs
+- Keep dense tables lower in the page
+- Make sure all sections feel good on iPhone Safari
+
+-----------------------------------
+FALLBACKS
+-----------------------------------
+
+- If some interpretation data is missing, hide only that subsection instead of breaking the whole page
+- Do not show empty shells for cards with no meaningful content
+- Keep loading and error states clean
+
+-----------------------------------
+FINAL CHECK
+-----------------------------------
+
+After wiring this in:
+- summarize which components were added/changed
+- explain any sections that are conditionally hidden
+- make sure the game detail page still runs cleanly in Replit
