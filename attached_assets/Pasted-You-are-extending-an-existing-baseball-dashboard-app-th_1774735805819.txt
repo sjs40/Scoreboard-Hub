@@ -1,0 +1,288 @@
+You are extending an existing baseball dashboard app that already has:
+- real MLB API integration
+- a working game detail screen
+- mobile-first UI for iPhone Safari
+
+Goal:
+Build a reusable “game interpretation engine” for the game detail screen.
+
+Important constraints:
+- Keep logic modular and separate from UI components
+- Use rule-based logic, not machine learning
+- Use existing MLB API data already available in the app where possible
+- Prefer boxscore, linescore, and play-by-play / event data if already available
+- Do not rewrite unrelated parts of the app
+- Keep this implementation extensible for future tuning
+
+Create a reusable interpretation layer that outputs:
+
+1) Game Feel
+2) Impact Players
+3) Turning Point
+4) Team Pressure / Missed Chances
+5) Why This Game Mattered
+6) Most Surprising Stat
+
+Create typed utilities / interfaces for these outputs.
+
+-----------------------------------
+PART 1: IMPACT PLAYERS
+-----------------------------------
+
+Create utilities to compute hitter and pitcher impact scores from game box score stats.
+
+Hitter impact score formula:
+- hits * 1
+- doubles * 1
+- triples * 2
+- homeRuns * 4
+- rbi * 1.5
+- runs * 1
+- walks * 0.5
+- stolenBases * 1
+- strikeouts * -0.5
+- leftOnBase * -0.25
+
+Pitcher impact score formula:
+- inningsPitched * 2
+- strikeouts * 0.75
+- holds * 1
+- saves * 2
+- win * 1
+- earnedRuns * -2
+- hitsAllowed * -0.5
+- walksAllowed * -0.5
+- homeRunsAllowed * -1.5
+
+Build utilities to:
+- score all hitters in the game
+- score all pitchers in the game
+- select top performers
+- select toughest nights
+- generate a short label and short explanation for each selected player
+
+Player labels:
+For hitters:
+- Big Night: impact >= 8
+- Impact Bat: impact >= 6
+- Quietly Strong: impact >= 4.5
+- Rough Night: impact <= -1
+
+For pitchers:
+- Dominant Start: impact >= 10
+- Shutdown Relief: impact >= 5
+- Got Hit Hard: impact <= -2
+
+Output shape should support:
+- topPerformers: array
+- toughNights: array
+
+Each player output should include:
+- playerId
+- playerName
+- teamId
+- teamName
+- role (hitter or pitcher)
+- impactScore
+- label
+- compactStatLine
+- shortReason
+
+-----------------------------------
+PART 2: GAME FEEL / CLOSENESS
+-----------------------------------
+
+Create a rule-based gameTensionScore from 0 to 100.
+
+Suggested scoring rules:
+- +20 if game tied after 5 innings
+- +15 if game tied after 7 innings
+- +15 per lead change after inning 5
+- +12 if tying run was on base in inning 8 or later
+- +10 if go-ahead run was at bat in inning 8 or later
+- +8 if score differential was 1 run in inning 7 or later
+- +5 if score differential was 2 runs in inning 7 or later
+- -15 if one team led by 5+ runs by inning 4 and mostly controlled the game
+
+Clamp score to 0–100.
+
+Generate:
+- one primary game-feel label
+- up to 2 supporting flags
+- one one-sentence explanation
+
+Primary labels:
+- 75+ Thriller
+- 55–74 Tight Game
+- 35–54 Competitive
+- 15–34 Mostly Controlled
+- below 15 Not Really a Contest
+
+Supporting flags:
+- Closer Than Final Score
+  - use when final run differential >= 3 but tensionScore >= 55
+- Closer Score Than Game
+  - use when final run differential is 1 or 2 but tensionScore < 35 and one team controlled most of the game
+- Late Pressure
+  - use when tying/go-ahead run was on base or at bat in inning 8 or later
+
+Create utilities to determine:
+- score differential by inning
+- late-game tie states
+- lead changes after inning 5
+- whether one team mostly controlled the game
+- whether there was real late pressure
+
+Output shape should include:
+- tensionScore
+- primaryLabel
+- supportingFlags
+- summary
+
+-----------------------------------
+PART 3: TEAM PRESSURE / MISSED CHANCES
+-----------------------------------
+
+Create per-team pressure and efficiency analysis.
+
+Use these inputs when available:
+- left on base
+- hits
+- runs
+- runners in scoring position AB and hits
+- innings with multiple baserunners if available
+- tying / go-ahead run on base late if available
+
+Create rule-based notes for each team:
+- Threatened Often
+- Missed Chances
+- Efficient Scoring
+- Timely Hitting
+- Couldn’t Cash In
+- Wasteful
+
+Example heuristics:
+- Missed Chances: high LOB + poor RISP conversion
+- Threatened Often: repeated traffic / late pressure but modest scoring
+- Efficient Scoring: strong run output on relatively few hits or high RISP conversion
+- Timely Hitting: strong RISP conversion in key spots
+- Couldn’t Cash In: many baserunners but weak scoring results
+- Wasteful: lots of hits/LOB with poor scoring efficiency
+
+Output for each team:
+- teamId
+- teamName
+- noteLabel
+- shortExplanation
+- supportingStats summary object
+
+-----------------------------------
+PART 4: TURNING POINT
+-----------------------------------
+
+Create a Turning Point selector using event-level / play-by-play data if available.
+
+Priority rules:
+- go-ahead RBI in inning 6+
+- multi-run HR that changed the lead
+- bases-loaded strikeout or key out to escape a jam
+- major missed chance followed by opponent scoring in the next half inning
+- insurance run sequence in inning 8+ if game was still tight before it
+
+Build a utility that returns:
+- inning
+- halfInning
+- playerName
+- eventType
+- eventDescription
+- shortWhyItMattered
+
+If event-level data is unavailable or incomplete, return null cleanly.
+
+-----------------------------------
+PART 5: WHY THIS GAME MATTERED
+-----------------------------------
+
+Create a compact contextual interpretation utility that generates 1 short tag and 1 short explanation.
+
+Possible tags:
+- Division Battle
+- Streak Snapped
+- Rubber Match
+- Bounce-Back Win
+- Statement Win
+- Ace Duel
+- Needed Win
+- Momentum Builder
+
+Only generate these when supported by available data or simple recent-form context.
+
+Suggested heuristics:
+- Division Battle: teams share division
+- Streak Snapped: one team entered on a win/loss streak that ends here
+- Rubber Match: game 3 of a 3-game series with series at 1-1
+- Bounce-Back Win: team lost previous game and won this one
+- Ace Duel: low-scoring game with strong starting pitching lines
+- Needed Win / Momentum Builder: team entered cold and wins, or favorite/featured team wins an important spot
+
+Be conservative. Do not fabricate context if data is weak.
+
+Output:
+- tag
+- shortExplanation
+
+-----------------------------------
+PART 6: MOST SURPRISING STAT
+-----------------------------------
+
+Create a utility that returns one “Most Surprising Stat” object for the game.
+
+Goal:
+Surface one unexpected or revealing stat-based takeaway.
+
+Good examples:
+- Team X won despite being outhit 11-6
+- Team Y stranded 12 runners and still won
+- Team Z scored 6 runs on only 5 hits
+- Final score was close, but Team A never trailed
+- Team B had traffic all night and went 1-for-11 with RISP
+
+Create a ranked rule set and pick the best one that applies.
+
+Output:
+- title
+- statLine
+- shortExplanation
+
+-----------------------------------
+PART 7: AGGREGATION
+-----------------------------------
+
+Create one top-level function like:
+- interpretGame(...)
+or similar
+
+It should aggregate all of the above into one typed result:
+- gameFeel
+- impactPlayers
+- teamPressure
+- turningPoint
+- whyItMattered
+- mostSurprisingStat
+
+-----------------------------------
+PART 8: CODE QUALITY
+-----------------------------------
+
+Requirements:
+- keep utilities separate from UI
+- add comments where logic is non-obvious
+- use clear TypeScript types
+- make thresholds easy to tune later
+- do not implement the UI sections yet unless needed for testing
+- add lightweight logging / debug output for development
+
+After implementation:
+- summarize all new utilities / files
+- explain any places where data availability required fallback logic
+- identify which parts rely on boxscore, linescore, standings, or play-by-play data

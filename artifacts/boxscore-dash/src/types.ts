@@ -67,6 +67,8 @@ export interface BattingStats {
   runs: number;
   k: number;
   totalBases: number;
+  stolenBases: number;
+  lob: number; // individual left on base
 }
 
 export interface PitchingStats {
@@ -105,6 +107,9 @@ export interface TeamBoxscore {
   runs: number;
   hits: number;
   errors: number;
+  lob: number;      // team left on base (from teamStats)
+  rispHits: number; // team RISP hits (parsed from info section)
+  rispAB: number;   // team RISP at-bats
   batters: BoxscorePlayer[];
   pitchers: BoxscorePlayer[];
 }
@@ -130,6 +135,33 @@ export interface GameBoxscore {
   home: TeamBoxscore;
   linescore: LinescoreData | null;
   status: GameStatus;
+}
+
+// ─── Play-by-Play ─────────────────────────────────────────────────────────────
+
+export interface Play {
+  about: {
+    atBatIndex: number;
+    inning: number;
+    halfInning: "top" | "bottom";
+    isTopInning: boolean;
+    isScoringPlay: boolean;
+  };
+  result: {
+    event: string;          // "Home Run", "Single", "Strikeout", "Walk", ...
+    description: string;
+    rbi: number;
+    awayScore: number;
+    homeScore: number;
+  };
+  matchup: {
+    batter: { id: number; fullName: string };
+    pitcher: { id: number; fullName: string };
+  };
+  runners: Array<{
+    movement: { start: string | null; end: string | null; isOut: boolean };
+    details: { runner: { id: number; fullName: string }; event: string };
+  }>;
 }
 
 // ─── Player Spotlight ─────────────────────────────────────────────────────────

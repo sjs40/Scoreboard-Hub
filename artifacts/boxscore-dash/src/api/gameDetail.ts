@@ -7,6 +7,7 @@ import type {
   PitchingStats,
   LinescoreData,
   GameStatus,
+  Play,
 } from "@/types";
 
 const BASE = "https://statsapi.mlb.com/api/v1";
@@ -30,6 +31,8 @@ function parseBatting(raw: Record<string, number> | undefined): BattingStats | u
     runs: raw.runs ?? 0,
     k: raw.strikeOuts ?? 0,
     totalBases: raw.totalBases ?? 0,
+    stolenBases: raw.stolenBases ?? 0,
+    lob: raw.leftOnBase ?? 0,
   };
 }
 
@@ -55,6 +58,24 @@ function parsePitching(raw: Record<string, unknown> | undefined): PitchingStats 
   };
 }
 
+/**
+ * Parse RISP from the boxscore info section.
+ * The info section contains text like "Team RISP:1-for-6."
+ */
+function parseRISP(
+  info: Array<{ title?: string; fieldList?: Array<{ label?: string; value?: string }> }>
+): { hits: number; ab: number } {
+  for (const section of info ?? []) {
+    for (const field of section.fieldList ?? []) {
+      if (field.label === "Team RISP" && field.value) {
+        const m = field.value.match(/(\d+)-for-(\d+)/);
+        if (m) return { hits: Number(m[1]), ab: Number(m[2]) };
+      }
+    }
+  }
+  return { hits: 0, ab: 0 };
+}
+
 function buildTeam(
   rawTeam: Record<string, unknown>,
   batterIds: number[],
@@ -62,8 +83,17 @@ function buildTeam(
 ): TeamBoxscore {
   const teamId = (rawTeam.team as { id: number })?.id ?? 0;
   const info = getTeam(teamId);
-  const teamStats = (rawTeam.teamStats as { batting: Record<string, number>; fielding: Record<string, number> }) ?? {};
+  const teamStats = (rawTeam.teamStats as {
+    batting: Record<string, number>;
+    fielding: Record<string, number>;
+  }) ?? {};
   const players = rawTeam.players as Record<string, MLBPlayer>;
+  const rawInfo = rawTeam.info as Array<{
+    title?: string;
+    fieldList?: Array<{ label?: string; value?: string }>;
+  }> ?? [];
+
+  const { hits: rispHits, ab: rispAB } = parseRISP(rawInfo);
 
   const batters: BoxscorePlayer[] = batterIds
     .map((id, idx) => {
@@ -105,6 +135,9 @@ function buildTeam(
     runs: teamStats.batting?.runs ?? 0,
     hits: teamStats.batting?.hits ?? 0,
     errors: teamStats.fielding?.errors ?? 0,
+    lob: teamStats.batting?.leftOnBase ?? 0,
+    rispHits,
+    rispAB,
     batters,
     pitchers,
   };
@@ -147,11 +180,67 @@ export async function fetchBoxscore(gamePk: string | number): Promise<GameBoxsco
   const away = buildTeam(box.teams.away, box.teams.away.batters ?? [], box.teams.away.pitchers ?? []);
   const home = buildTeam(box.teams.home, box.teams.home.batters ?? [], box.teams.home.pitchers ?? []);
 
-  // Determine status from team runs (linescore teams match schedule status)
   const hasScores = away.runs !== undefined && home.runs !== undefined;
   const status: GameStatus = hasScores ? "final" : "scheduled";
 
   return { gamePk: Number(gamePk), away, home, linescore, status };
+}
+
+/**
+ * Fetch play-by-play data for a game.
+ * Returns all plays including scoring plays, events, and runner movements.
+ * Returns empty array on failure so callers can degrade gracefully.
+ */
+export async function fetchPlayByPlay(gamePk: string | number): Promise<Play[]> {
+  try {
+    const res = await fetch(`${BASE}/game/${gamePk}/playByPlay`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    // Map raw MLB API plays to our typed Play shape
+    return (data.allPlays ?? []).map((p: MLBPlay) => ({
+      about: {
+        atBatIndex: p.about?.atBatIndex ?? 0,
+        inning: p.about?.inning ?? 0,
+        halfInning: p.about?.halfInning ?? "top",
+        isTopInning: p.about?.isTopInning ?? true,
+        isScoringPlay: p.about?.isScoringPlay ?? false,
+      },
+      result: {
+        event: p.result?.event ?? "",
+        description: p.result?.description ?? "",
+        rbi: p.result?.rbi ?? 0,
+        awayScore: p.result?.awayScore ?? 0,
+        homeScore: p.result?.homeScore ?? 0,
+      },
+      matchup: {
+        batter: {
+          id: p.matchup?.batter?.id ?? 0,
+          fullName: p.matchup?.batter?.fullName ?? "",
+        },
+        pitcher: {
+          id: p.matchup?.pitcher?.id ?? 0,
+          fullName: p.matchup?.pitcher?.fullName ?? "",
+        },
+      },
+      runners: (p.runners ?? []).map((r: MLBRunner) => ({
+        movement: {
+          start: r.movement?.start ?? null,
+          end: r.movement?.end ?? null,
+          isOut: r.movement?.isOut ?? false,
+        },
+        details: {
+          runner: {
+            id: r.details?.runner?.id ?? 0,
+            fullName: r.details?.runner?.fullName ?? "",
+          },
+          event: r.details?.event ?? "",
+        },
+      })),
+    }));
+  } catch {
+    // Graceful degradation — play-by-play is optional for the interpretation engine
+    return [];
+  }
 }
 
 /**
@@ -183,4 +272,34 @@ interface MLBInning {
   ordinalNum: string;
   away?: { runs?: number };
   home?: { runs?: number };
+}
+
+interface MLBPlay {
+  about?: {
+    atBatIndex?: number;
+    inning?: number;
+    halfInning?: "top" | "bottom";
+    isTopInning?: boolean;
+    isScoringPlay?: boolean;
+  };
+  result?: {
+    event?: string;
+    description?: string;
+    rbi?: number;
+    awayScore?: number;
+    homeScore?: number;
+  };
+  matchup?: {
+    batter?: { id?: number; fullName?: string };
+    pitcher?: { id?: number; fullName?: string };
+  };
+  runners?: MLBRunner[];
+}
+
+interface MLBRunner {
+  movement?: { start?: string | null; end?: string | null; isOut?: boolean };
+  details?: {
+    runner?: { id?: number; fullName?: string };
+    event?: string;
+  };
 }

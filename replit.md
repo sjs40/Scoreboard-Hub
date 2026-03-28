@@ -22,6 +22,16 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 - `src/components/SignalsPanel.tsx` — 4-subsection signals panel (Hottest, Cooling Off, Run Diff Trend, Watchlist)
 - `src/components/PlayerSpotlight.tsx` — Real player spotlight card (hitter + pitcher) with badge, stat line, reason
 
+**Game Interpretation Engine** (utility layer, not yet wired to UI):
+- `src/utils/gameInterpretation/types.ts` — all typed input/output interfaces for the engine
+- `src/utils/gameInterpretation/impactPlayers.ts` — Part 1: scores all hitters/pitchers using spec formulas, selects top performers + tough nights
+- `src/utils/gameInterpretation/gameFeel.ts` — Part 2: rule-based tensionScore (0–100) from linescore + play-by-play, generates label + flags + summary
+- `src/utils/gameInterpretation/teamPressure.ts` — Part 3: per-team LOB/RISP/runs analysis with noteLabel (Missed Chances, Timely Hitting, etc.)
+- `src/utils/gameInterpretation/turningPoint.ts` — Part 4: play-by-play turning point detection (go-ahead RBI, multi-run HR, key jam escape, insurance runs)
+- `src/utils/gameInterpretation/whyItMattered.ts` — Part 5: contextual significance tags (Division Battle, Streak Snapped, Ace Duel, etc.) using divisionId + recent form
+- `src/utils/gameInterpretation/surprisingStat.ts` — Part 6: ranked rules for most surprising game stat (outhit but won, 0-for RISP, never trailed, etc.)
+- `src/utils/gameInterpretation/index.ts` — `interpretGame(input)` aggregator; pure synchronous function, all inputs pre-fetched
+
 **Game Detail:**
 - `src/api/gameDetail.ts` — `fetchBoxscore(gamePk)`: parallel fetches boxscore + linescore. `fetchMultipleBoxscores()` for spotlight.
 - `src/hooks/useBoxscore.ts` — React Query, 30s stale, 60s refetch (live-aware)
