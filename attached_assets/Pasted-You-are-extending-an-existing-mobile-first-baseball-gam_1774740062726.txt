@@ -1,0 +1,140 @@
+You are extending an existing mobile-first baseball game detail screen in a baseball dashboard app.
+
+Current app state:
+- real MLB API integration exists
+- game detail screen already exists
+- game interpretation features like Game Feel / Turning Point / Impact Players may already exist
+- keep the existing stack and design direction
+- optimize for iPhone Safari
+- do not rewrite unrelated parts of the app
+
+Goal:
+Build the analytics/data layer for a stronger Overview section on the game detail page.
+
+Important constraints:
+- keep logic modular and separate from UI
+- use rule-based logic and computed metrics
+- make thresholds easy to tune later
+- use clear TypeScript types
+- do not implement full UI yet unless needed for validation
+- prefer compact derived outputs that are easy to render on mobile
+
+Create reusable utilities and typed outputs for:
+
+1) GAME SUMMARY STRIP DATA
+Return:
+- winner
+- final score
+- primary game feel label
+- one key stat
+- one key takeaway
+
+The key stat should select the strongest concise stat-based insight available, such as:
+- won despite being outhit
+- left 11 on base
+- scored 6 runs on 5 hits
+- 1-for-10 with RISP
+- never trailed
+
+The key takeaway should be one short explanation like:
+- Dodgers were more efficient late
+- Cubs created pressure but failed to convert
+
+2) TEAM COMPARISON DATA
+Build a compact comparison object for both teams containing:
+- runs
+- hits
+- errors
+- left on base
+- RISP if available
+- home runs
+- walks
+- strikeouts
+
+Also generate one short overall comparison insight:
+- Won despite being outhit
+- Better in scoring spots
+- Power gap decided it
+- More efficient with fewer chances
+
+3) GAME CONTROL SCORE
+Create a 0–100 control score per team.
+
+Use a rule-based combination of:
+- share of innings leading
+- baserunner pressure created
+- scoring efficiency
+- late-game control
+
+Suggested output:
+type TeamGameControl = {
+  teamId: number;
+  teamName: string;
+  controlScore: number;
+  label: "Controlled Game" | "Slight Edge" | "Even" | "Outplayed but survived";
+  shortExplanation: string;
+};
+
+Suggested interpretation bands:
+- 70+ Controlled Game
+- 55–69 Slight Edge
+- 45–54 Even
+- below 45 Outplayed but survived
+
+Create reusable helper functions for:
+- inningsLeadingShare
+- baserunnerPressure
+- scoringEfficiency
+- lateGameControl
+
+4) PRESSURE VS CONVERSION
+Create a compact per-team metric pair:
+- pressureCreated
+- conversionEfficiency
+
+Inputs can include:
+- baserunners
+- RISP opportunities
+- late threats
+- runs scored
+- scoring in high-pressure spots
+
+Generate one short label per team:
+- High Pressure • Low Conversion
+- Moderate Pressure • High Conversion
+- Low Pressure • Efficient
+- High Pressure • Wasteful
+
+5) WIN PROFILE TAGS
+Generate up to 2 short tags for the winning team, or for each team if cleanly supported.
+
+Candidate tags:
+- Timely Hitting
+- Power Driven
+- Starter Dominance
+- Bullpen Win
+- Opponent Mistakes
+- Late Execution
+- Efficient Scoring
+- Grinding Win
+
+Use conservative rule-based logic. Do not force tags if the evidence is weak.
+
+6) OUTPUT AGGREGATOR
+Create one overview aggregation function that returns:
+- gameSummaryStrip
+- teamComparison
+- gameControl
+- pressureVsConversion
+- winProfileTags
+
+7) CODE QUALITY
+- keep logic in a dedicated lib folder
+- add comments where formulas or thresholds are not obvious
+- make outputs compact and render-ready
+- do not clutter this with UI yet
+
+After implementation:
+- summarize the files and utilities added
+- log example outputs for at least 2 different game types
+- note any places where API fields are missing and fallback logic is used
