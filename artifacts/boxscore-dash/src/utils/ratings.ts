@@ -7,15 +7,23 @@ import type {
 } from "@/types";
 
 /**
- * Rating formula from spec:
- *   last10WinPct   = wins / 10
- *   runDiffPerGame = runDiffLast10 / 10
+ * Rating formula:
+ *   last10WinPct   = wins / gamesSampled   (uses actual sample size, not hardcoded 10)
+ *   runDiffPerGame = runDiffLast10 / gamesSampled
  *   rating         = 50 + (last10WinPct - 0.5) * 40 + runDiffPerGame * 8
  *   clamped 0–100
+ *
+ * gamesSampled defaults to 10 for backward compatibility with callers that
+ * don't have access to the real sample size.
  */
-export function computeRating(last10Wins: number, runDiffLast10: number): number {
-  const last10WinPct = last10Wins / 10;
-  const runDiffPerGame = runDiffLast10 / 10;
+export function computeRating(
+  last10Wins: number,
+  runDiffLast10: number,
+  gamesSampled: number = 10
+): number {
+  const n = Math.max(gamesSampled, 1); // guard against divide-by-zero
+  const last10WinPct = last10Wins / n;
+  const runDiffPerGame = runDiffLast10 / n;
   const raw = 50 + (last10WinPct - 0.5) * 40 + runDiffPerGame * 8;
   return Math.min(100, Math.max(0, raw));
 }
@@ -45,7 +53,11 @@ export function classifyColdSignal(t: TeamSignalData): ColdSignal | null {
 /** Returns a watchlist alert for the team if one applies, otherwise null */
 export function getWatchlistAlert(t: TeamSignalData): WatchlistAlert | null {
   const wins = t.last10Wins;
+  const losses = t.last10Losses;
   const rd = t.runDiffLast10;
+  const gs = t.gamesSampled ?? 10;
+  // Abbreviated record string: "4-6 L10" or "4-6 L8" if fewer games sampled
+  const recStr = `${wins}-${losses} L${gs}`;
 
   // Buy Low: bad record but neutral/positive run diff — regression candidate
   if (wins <= 4 && rd >= 0) {
@@ -53,7 +65,7 @@ export function getWatchlistAlert(t: TeamSignalData): WatchlistAlert | null {
       team: t.team,
       abbr: t.abbr,
       alertType: "Buy Low Candidate" as WatchlistAlertType,
-      explanation: `${wins}-${10 - wins} L10 but +${rd} run diff — may be due to bounce back`,
+      explanation: `${recStr} but ${rd >= 0 ? "+" : ""}${rd} run diff — may be due to bounce back`,
     };
   }
 
@@ -63,7 +75,7 @@ export function getWatchlistAlert(t: TeamSignalData): WatchlistAlert | null {
       team: t.team,
       abbr: t.abbr,
       alertType: "Overheated" as WatchlistAlertType,
-      explanation: `${wins}-${10 - wins} L10 but only +${rd} run diff — may cool off soon`,
+      explanation: `${recStr} but only +${rd} run diff — may cool off soon`,
     };
   }
 
@@ -79,7 +91,7 @@ export function getWatchlistAlert(t: TeamSignalData): WatchlistAlert | null {
       team: t.team,
       abbr: t.abbr,
       alertType: "Close Watch" as WatchlistAlertType,
-      explanation: `${wins}-${10 - wins} L10, ${t.streakCode} streak, ${rd >= 0 ? "+" : ""}${rd} run diff — trending`,
+      explanation: `${recStr}, ${t.streakCode} streak, ${rd >= 0 ? "+" : ""}${rd} run diff — trending`,
     };
   }
 

@@ -26,6 +26,8 @@ function TeamRow({
   last10Losses,
   streakCode,
   runDiffLast10,
+  gamesSampled,
+  isApproximated,
   badge,
   badgeColor,
   sub,
@@ -36,11 +38,16 @@ function TeamRow({
   last10Losses: number;
   streakCode: string;
   runDiffLast10: number;
+  gamesSampled: number;
+  isApproximated: boolean;
   badge: string;
   badgeColor: string;
   sub?: string;
 }) {
   const rdSign = runDiffLast10 >= 0 ? "+" : "";
+  // Label shows actual sample size: "L10" mid-season, "L6" early-season, etc.
+  const gameLabel = `L${gamesSampled}`;
+
   return (
     <div className="px-4 py-3.5 border-b border-gray-700/25 last:border-0">
       <div className="flex items-start justify-between gap-3">
@@ -48,11 +55,17 @@ function TeamRow({
           <div className="flex items-baseline gap-2 mb-1">
             <span className="text-[15px] font-bold text-white tracking-wide">{abbr}</span>
             <span className="text-xs text-gray-500 truncate">{team}</span>
+            {/* Approximated data warning — only shown in degraded mode */}
+            {isApproximated && (
+              <span className="text-[9px] font-semibold text-yellow-600 bg-yellow-500/10 border border-yellow-600/20 px-1.5 py-0.5 rounded-full">
+                ~est
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3 text-xs text-gray-500">
-            <span>L10: {last10Wins}-{last10Losses}</span>
+            <span>{gameLabel}: {last10Wins}-{last10Losses}</span>
             <span>Streak: {streakCode}</span>
-            <span>Run Diff: {rdSign}{runDiffLast10}</span>
+            <span>RD: {rdSign}{runDiffLast10}</span>
           </div>
           {sub && <p className="text-xs text-gray-600 mt-1">{sub}</p>}
         </div>
@@ -151,6 +164,9 @@ export function SignalsPanel() {
     );
   }
 
+  // Show a banner if any teams are using the degraded approximated fallback
+  const anyApproximated = teams.some((t) => t.isApproximated);
+
   // A. Hottest teams — top 3 by rating among qualifying hot teams
   const hotTeams = topN<TeamSignalData>(
     teams,
@@ -195,6 +211,13 @@ export function SignalsPanel() {
 
   return (
     <div>
+      {/* Degraded-mode warning — only appears when real form fetch fails */}
+      {anyApproximated && (
+        <div className="mb-3 px-4 py-2.5 rounded-xl border border-yellow-600/25 bg-yellow-500/8 text-[11px] text-yellow-600">
+          Run differential is estimated from season stats — real game-log fetch unavailable.
+        </div>
+      )}
+
       {/* A. Hottest Teams */}
       <SignalCard>
         <SectionHeader title="Hottest Teams" />
@@ -210,6 +233,8 @@ export function SignalsPanel() {
               last10Losses={t.last10Losses}
               streakCode={t.streakCode}
               runDiffLast10={t.runDiffLast10}
+              gamesSampled={t.gamesSampled}
+              isApproximated={t.isApproximated}
               badge={classifyHotSignal(t)!}
               badgeColor={hotBadgeColor(t)}
             />
@@ -232,6 +257,8 @@ export function SignalsPanel() {
               last10Losses={t.last10Losses}
               streakCode={t.streakCode}
               runDiffLast10={t.runDiffLast10}
+              gamesSampled={t.gamesSampled}
+              isApproximated={t.isApproximated}
               badge={classifyColdSignal(t)!}
               badgeColor={coldBadgeColor(t)}
             />
@@ -251,7 +278,9 @@ export function SignalsPanel() {
             last10Losses={t.last10Losses}
             streakCode={t.streakCode}
             runDiffLast10={t.runDiffLast10}
-            badge={`+${t.runDiffLast10} / L10`}
+            gamesSampled={t.gamesSampled}
+            isApproximated={t.isApproximated}
+            badge={`${t.runDiffLast10 >= 0 ? "+" : ""}${t.runDiffLast10} / L${t.gamesSampled}`}
             badgeColor="bg-blue-500/15 text-blue-400 border border-blue-500/20"
             sub="Strong underlying form"
           />

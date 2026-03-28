@@ -1,0 +1,114 @@
+We need to correct the Signals / team form logic in the app.
+
+Current problem:
+- The app is approximating last-10 run differential using season run differential prorated over 10 games
+- That is not acceptable for the Signals panel or team ratings
+- We need true last-10 run differential based on each team’s actual last 10 completed games
+
+Do not keep the approximation except as an explicit fallback if the real fetch fails.
+
+Goal:
+Replace the approximated last-10 run differential with real last-10 run differential computed from actual recent team game logs using the MLB API already used in the app.
+
+Requirements:
+
+1) FETCH REAL LAST-10 TEAM FORM
+Create a reusable data utility that, for a given team, fetches the team’s most recent completed games and computes:
+- last10Wins
+- last10Losses
+- runDiffLast10
+- currentStreak
+
+Important:
+- Only use completed games
+- Ignore postponed / suspended / incomplete games
+- Use actual runs scored and runs allowed from each game
+- Do not derive run differential from season standings or season averages
+
+2) TEAM FORM DATA SHAPE
+Create a typed structure like:
+
+type TeamRecentForm = {
+  teamId: number;
+  teamName: string;
+  last10Wins: number;
+  last10Losses: number;
+  runDiffLast10: number;
+  currentStreak: string;
+  gamesSampled: number;
+};
+
+If a team has fewer than 10 completed games available, use however many completed games are available and expose that in gamesSampled.
+
+3) IMPLEMENTATION STRATEGY
+Do this efficiently and cleanly:
+- Add a utility that fetches recent schedule/game results for a single team
+- Parse the last 10 completed games
+- Compute wins/losses, run differential, and streak from the actual game results
+- Create a higher-level helper that can fetch this data for all MLB teams, or at least the teams needed by the Signals panel
+
+Important:
+- Do not recompute on every render
+- Centralize this logic in a data utility layer
+
+4) CACHING
+Add lightweight caching so we do not spam the API.
+
+Use one of these approaches depending on the current app architecture:
+- in-memory cache with timestamp
+- sessionStorage/localStorage cache with timestamp
+- framework-native fetch caching if already appropriate in the project
+
+Cache behavior:
+- cache team recent form results for a reasonable short interval, such as 10 to 30 minutes
+- if cached data is fresh, use it
+- if stale, refresh it
+
+5) FALLBACK BEHAVIOR
+If the real recent-game fetch fails:
+- allow a fallback to the current approximation only as a last resort
+- clearly isolate that fallback in code
+- add a comment that it is degraded mode
+- do not present the approximation as equivalent to real last-10 data
+
+6) UPDATE SIGNALS PANEL
+Update the Signals panel to use:
+- true last10Wins / last10Losses
+- true runDiffLast10
+- true currentStreak
+
+Specifically fix:
+- Hottest Teams
+- Cooling Off
+- Best Run Differential Trend
+- Watchlist Alerts
+- team rating calculations
+
+These should all consume the real recent-form utility, not season-based approximations.
+
+7) UPDATE TEAM RATING
+Keep the same rating formula, but feed it real inputs:
+
+- last10WinPct = wins / max(gamesSampled, 1)
+- runDiffPerGame = runDiffLast10 / max(gamesSampled, 1)
+- rating = 50 + (last10WinPct - 0.5) * 40 + runDiffPerGame * 8
+- clamp rating between 0 and 100
+
+If gamesSampled is less than 10, still compute the rating using the actual sample size and make the code robust.
+
+8) CODE QUALITY
+- Keep the code modular
+- Add comments where the logic is non-obvious
+- Do not rewrite unrelated parts of the app
+- Preserve existing UI unless a small adjustment is needed
+- Keep it working cleanly in Replit
+
+9) DEBUG / VERIFICATION
+After implementing:
+- print or log a small example of computed recent form for a few teams so it is easy to verify the numbers are coming from real game logs
+- summarize exactly which files/functions were added or changed
+- explicitly confirm that the season-prorated approximation is no longer the primary source for runDiffLast10
+
+10) IMPORTANT CONSTRAINT
+Do not stop at explaining the limitation.
+Actually implement the real recent-game computation and wire it into the existing Signals / rating logic.

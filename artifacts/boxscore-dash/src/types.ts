@@ -37,6 +37,10 @@ export interface TeamSignalData {
   runDiffLast10: number;
   rating: number;
   ratingLabel: string;
+  /** Actual number of games sampled (≤10, may be less early in season) */
+  gamesSampled: number;
+  /** True when built from real game-log data; false = season prorated fallback */
+  isApproximated: boolean;
 }
 
 export type HotSignal = "Very Hot" | "Hot";
@@ -66,8 +70,8 @@ export interface BattingStats {
 }
 
 export interface PitchingStats {
-  ip: string;       // "5.0", "6.2"
-  ipDecimal: number; // 5.0, 6.667
+  ip: string;
+  ipDecimal: number;
   er: number;
   r: number;
   k: number;
@@ -80,7 +84,7 @@ export interface PitchingStats {
   holds: number;
   pitches: number;
   strikes: number;
-  note?: string;    // "(W, 3-1)", "(L, 0-1)", "(S, 4)"
+  note?: string;
 }
 
 export interface BoxscorePlayer {
@@ -90,8 +94,8 @@ export interface BoxscorePlayer {
   position: string;
   batting?: BattingStats;
   pitching?: PitchingStats;
-  isStarter: boolean; // first batter listed or first pitcher
-  order?: number;     // batting order position (1-9)
+  isStarter: boolean;
+  order?: number;
 }
 
 export interface TeamBoxscore {
@@ -142,7 +146,7 @@ export interface SpotlightPlayer {
   teamAbbr: string;
   type: "hitter" | "pitcher";
   badge: SpotlightBadge;
-  statLine: string;   // "2-4, 2 HR, 5 RBI"
-  reasonLine: string; // "2 HR, 5 RBI in win"
+  statLine: string;
+  reasonLine: string;
   score: number;
 }

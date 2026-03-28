@@ -1,4 +1,5 @@
 import { getTeam, DIVISION_MAP, DIVISION_ORDER } from "./teamMap";
+import { fetchAllTeamRecentForm } from "./teamRecentForm";
 import type { Game, Division, StandingsEntry, TeamSignalData } from "@/types";
 import { computeRating, getRatingLabel } from "@/utils/ratings";
 
@@ -124,36 +125,86 @@ export async function fetchStandings(): Promise<Division[]> {
 }
 
 /**
- * Fetches standings and transforms each team record into signal data.
- * Run differential over last 10 is approximated by prorating the season
- * run differential: Math.round(seasonRunDiff / gamesPlayed * 10).
- * This is the best estimate available from the public MLB Stats API
- * without making 30 separate per-team game-log requests.
+ * Fetches team signal data using REAL last-10 run differential and form
+ * computed from actual game results (fetchAllTeamRecentForm).
+ *
+ * Fallback: if the real game-log fetch fails, falls back to season-prorated
+ * approximation from standings. The fallback is clearly marked in the returned
+ * data via isApproximated=true and should not be treated as equivalent to real data.
  */
 export async function fetchTeamSignalData(): Promise<TeamSignalData[]> {
   const season = new Date().getFullYear();
-  const res = await fetch(
+
+  // ── Fetch standings (needed for team list + season W/L record) ──
+  const standingsRes = await fetch(
     `${BASE}/standings?leagueId=103,104&season=${season}&standingsTypes=regularSeason`
   );
-  if (!res.ok) throw new Error(`MLB standings fetch failed: ${res.status}`);
+  if (!standingsRes.ok) throw new Error(`MLB standings fetch failed: ${standingsRes.status}`);
+  const standingsData = await standingsRes.json();
+  const records: MLBStandingsRecord[] = standingsData.records ?? [];
 
-  const data = await res.json();
-  const records: MLBStandingsRecord[] = data.records ?? [];
+  // ── Fetch REAL recent form (single bulk call, cached 15 min) ──
+  let recentFormMap: Map<number, {
+    last10Wins: number;
+    last10Losses: number;
+    runDiffLast10: number;
+    currentStreak: string;
+    gamesSampled: number;
+    isApproximated: false;
+  }> | null = null;
+
+  try {
+    const formData = await fetchAllTeamRecentForm();
+    recentFormMap = new Map(formData.map((f) => [f.teamId, f]));
+
+    // Debug: log a sample of real computed form so results are verifiable
+    const sample = formData.slice(0, 3);
+    console.log(
+      "[TeamSignals] Real last-10 form sample:",
+      sample.map((t) => `${t.abbr}: ${t.last10Wins}-${t.last10Losses} L${t.gamesSampled}, RD ${t.runDiffLast10 >= 0 ? "+" : ""}${t.runDiffLast10}, ${t.currentStreak}`)
+    );
+  } catch (err) {
+    // DEGRADED MODE: real form fetch failed, will fall back to prorated approximation below
+    console.warn("[TeamSignals] Real form fetch failed, using season-prorated fallback:", err);
+  }
+
+  // ── Build signal data, merging real form where available ──
   const result: TeamSignalData[] = [];
 
   for (const record of records) {
     for (const tr of record.teamRecords) {
       const team = getTeam(tr.team.id);
+      const realForm = recentFormMap?.get(tr.team.id);
 
-      const lastTen = tr.records.splitRecords.find((r) => r.type === "lastTen");
-      const last10Wins = lastTen?.wins ?? 5;
-      const last10Losses = lastTen?.losses ?? 5;
+      let last10Wins: number;
+      let last10Losses: number;
+      let runDiffLast10: number;
+      let streakCode: string;
+      let gamesSampled: number;
+      let isApproximated: boolean;
 
-      // Prorate season run differential to a last-10 estimate
-      const gp = tr.gamesPlayed || 1;
-      const runDiffLast10 = Math.round((tr.runDifferential / gp) * 10);
+      if (realForm) {
+        // ✓ Primary path: real computed values from actual game logs
+        last10Wins = realForm.last10Wins;
+        last10Losses = realForm.last10Losses;
+        runDiffLast10 = realForm.runDiffLast10;
+        streakCode = realForm.currentStreak;
+        gamesSampled = realForm.gamesSampled;
+        isApproximated = false;
+      } else {
+        // ✗ DEGRADED MODE FALLBACK: season-prorated approximation only
+        // This is NOT equivalent to real last-10 data — use only when real fetch fails.
+        const lastTen = tr.records.splitRecords.find((r) => r.type === "lastTen");
+        last10Wins = lastTen?.wins ?? 5;
+        last10Losses = lastTen?.losses ?? 5;
+        const gp = tr.gamesPlayed || 1;
+        runDiffLast10 = Math.round((tr.runDifferential / gp) * 10);
+        streakCode = tr.streak?.streakCode ?? "W0";
+        gamesSampled = 10; // assumed
+        isApproximated = true;
+      }
 
-      const rating = computeRating(last10Wins, runDiffLast10);
+      const rating = computeRating(last10Wins, runDiffLast10, gamesSampled);
       const ratingLabel = getRatingLabel(rating);
 
       result.push({
@@ -162,10 +213,12 @@ export async function fetchTeamSignalData(): Promise<TeamSignalData[]> {
         abbr: team.abbr,
         last10Wins,
         last10Losses,
-        streakCode: tr.streak?.streakCode ?? "W0",
+        streakCode,
         runDiffLast10,
         rating,
         ratingLabel,
+        gamesSampled,
+        isApproximated,
       });
     }
   }
