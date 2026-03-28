@@ -8,20 +8,14 @@ interface BottomNavProps {
 interface NavItem {
   screen: Screen;
   label: string;
-  icon: React.ReactNode;
+  icon: (active: boolean) => React.ReactNode;
 }
 
 function TodayIcon({ active }: { active: boolean }) {
   return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={active ? "#60a5fa" : "#6b7280"}
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+      stroke={active ? "#60a5fa" : "#4b5563"}
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
     >
       <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
       <line x1="16" y1="2" x2="16" y2="6" />
@@ -33,15 +27,10 @@ function TodayIcon({ active }: { active: boolean }) {
 
 function FavoritesIcon({ active }: { active: boolean }) {
   return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
+    <svg width="22" height="22" viewBox="0 0 24 24"
       fill={active ? "#60a5fa" : "none"}
-      stroke={active ? "#60a5fa" : "#6b7280"}
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      stroke={active ? "#60a5fa" : "#4b5563"}
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
     >
       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
@@ -50,15 +39,9 @@ function FavoritesIcon({ active }: { active: boolean }) {
 
 function StandingsIcon({ active }: { active: boolean }) {
   return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={active ? "#60a5fa" : "#6b7280"}
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+      stroke={active ? "#60a5fa" : "#4b5563"}
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
     >
       <line x1="18" y1="20" x2="18" y2="10" />
       <line x1="12" y1="20" x2="12" y2="4" />
@@ -69,42 +52,29 @@ function StandingsIcon({ active }: { active: boolean }) {
 
 export function BottomNav({ activeScreen, onNavigate }: BottomNavProps) {
   const navItems: NavItem[] = [
-    {
-      screen: "today",
-      label: "Today",
-      icon: <TodayIcon active={activeScreen === "today"} />,
-    },
-    {
-      screen: "favorites",
-      label: "Favorites",
-      icon: <FavoritesIcon active={activeScreen === "favorites"} />,
-    },
-    {
-      screen: "standings",
-      label: "Standings",
-      icon: <StandingsIcon active={activeScreen === "standings"} />,
-    },
+    { screen: "today", label: "Today", icon: (a) => <TodayIcon active={a} /> },
+    { screen: "favorites", label: "Favorites", icon: (a) => <FavoritesIcon active={a} /> },
+    { screen: "standings", label: "Standings", icon: (a) => <StandingsIcon active={a} /> },
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-gray-900 border-t border-gray-800 safe-area-pb">
-      <div className="flex items-stretch">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-gray-950/95 backdrop-blur-sm border-t border-gray-800/80"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="flex items-stretch max-w-lg mx-auto">
         {navItems.map((item) => {
           const isActive = activeScreen === item.screen;
           return (
             <button
               key={item.screen}
               onClick={() => onNavigate(item.screen)}
-              className={`flex-1 flex flex-col items-center justify-center py-3 gap-1 min-h-[60px] transition-colors active:bg-gray-800 ${
-                isActive ? "text-blue-400" : "text-gray-500"
-              }`}
+              className="flex-1 flex flex-col items-center justify-center pt-3 pb-3 gap-1.5 min-h-[58px] relative active:opacity-70 transition-opacity"
             >
-              {item.icon}
-              <span
-                className={`text-xs font-medium ${
-                  isActive ? "text-blue-400" : "text-gray-500"
-                }`}
-              >
+              {isActive && (
+                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-blue-400" />
+              )}
+              {item.icon(isActive)}
+              <span className={`text-[11px] font-medium ${isActive ? "text-blue-400" : "text-gray-500"}`}>
                 {item.label}
               </span>
             </button>

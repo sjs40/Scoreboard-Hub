@@ -18,10 +18,20 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
     day: "numeric",
   });
 
+  const liveCount = sorted.filter((g) => g.status === "live").length;
+
   return (
     <div className="px-4 pb-6">
-      <div className="pt-5 pb-4">
-        <h1 className="text-2xl font-bold text-white">Today</h1>
+      <div className="pt-6 pb-5">
+        <div className="flex items-baseline justify-between">
+          <h1 className="text-[28px] font-bold text-white tracking-tight">Today</h1>
+          {liveCount > 0 && (
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-green-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+              {liveCount} Live
+            </span>
+          )}
+        </div>
         <p className="text-sm text-gray-500 mt-0.5">{today}</p>
       </div>
 

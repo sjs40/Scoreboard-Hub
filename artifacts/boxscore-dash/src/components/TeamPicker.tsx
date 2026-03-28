@@ -9,9 +9,8 @@ interface TeamPickerProps {
 export function TeamPicker({ favorites, onToggle, canAddMore }: TeamPickerProps) {
   return (
     <div>
-      <p className="text-sm text-gray-400 mb-4">
-        Select up to 3 teams to follow. Your favorites will be highlighted in
-        today's games.
+      <p className="text-xs text-gray-500 mb-4 leading-relaxed">
+        Select up to 3 teams. They'll be highlighted in today's games.
       </p>
       <div className="space-y-2">
         {MLB_TEAMS.map((team) => {
@@ -22,21 +21,22 @@ export function TeamPicker({ favorites, onToggle, canAddMore }: TeamPickerProps)
               key={team}
               onClick={() => onToggle(team)}
               disabled={disabled}
-              className={`w-full flex items-center justify-between p-3.5 rounded-xl border transition-colors text-left ${
+              className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl border transition-colors text-left ${
                 isFav
-                  ? "bg-blue-500/10 border-blue-500/50 text-white"
+                  ? "bg-blue-500/10 border-blue-500/40 text-white"
                   : disabled
-                  ? "bg-gray-800/30 border-gray-700/30 text-gray-600 cursor-not-allowed"
-                  : "bg-gray-800/60 border-gray-700/50 text-gray-200 active:bg-gray-700/60"
+                  ? "bg-gray-800/20 border-gray-700/20 text-gray-700 cursor-not-allowed"
+                  : "bg-gray-800/60 border-gray-700/40 text-gray-200 active:bg-gray-700/50"
               }`}
             >
-              <span className="font-medium">{team}</span>
-              {isFav && (
-                <span className="text-blue-400 text-lg">★</span>
-              )}
-              {!isFav && !disabled && (
-                <span className="text-gray-600 text-lg">☆</span>
-              )}
+              <span className={`text-sm font-medium ${isFav ? "text-white" : disabled ? "text-gray-700" : "text-gray-200"}`}>
+                {team}
+              </span>
+              {isFav ? (
+                <span className="text-blue-400 text-base leading-none">★</span>
+              ) : !disabled ? (
+                <span className="text-gray-700 text-base leading-none">+</span>
+              ) : null}
             </button>
           );
         })}

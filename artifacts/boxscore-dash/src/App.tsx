@@ -9,11 +9,14 @@ type Screen = "today" | "favorites" | "standings";
 
 function App() {
   const [activeScreen, setActiveScreen] = useState<Screen>("today");
-  const { favorites, toggleFavorite, isFavorite: _isFav, canAddMore } = useFavorites();
+  const { favorites, toggleFavorite, canAddMore } = useFavorites();
 
   return (
     <div className="min-h-screen bg-gray-950 text-white max-w-lg mx-auto relative">
-      <div className="pb-20 overflow-y-auto min-h-screen">
+      <div
+        className="pb-24 min-h-screen overflow-y-auto"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
         {activeScreen === "today" && (
           <TodayScreen favorites={favorites} />
         )}
