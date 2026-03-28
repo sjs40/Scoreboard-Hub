@@ -4,14 +4,16 @@ import { SignalsPanel } from "@/components/SignalsPanel";
 import { PlayerSpotlight } from "@/components/PlayerSpotlight";
 import { useGames } from "@/hooks/useGames";
 import { useYesterdayGames } from "@/hooks/useYesterdayGames";
+import { useSpotlight } from "@/hooks/useSpotlight";
 import { smartSortGames, isCloseLateGame } from "@/utils/sorting";
 import type { Game } from "@/types";
 
 interface TodayScreenProps {
   favorites: string[];
+  onSelectGame: (game: Game) => void;
 }
 
-// ─── Skeleton ────────────────────────────────────────────────────────────────
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
 
 function GameSkeleton() {
   return (
@@ -56,7 +58,7 @@ function SectionLabel({
   );
 }
 
-// ─── Games list with loading/error states ─────────────────────────────────────
+// ─── Games list ───────────────────────────────────────────────────────────────
 
 function GamesList({
   games,
@@ -65,6 +67,7 @@ function GamesList({
   onRetry,
   favorites,
   emptyMessage,
+  onSelectGame,
 }: {
   games: Game[] | undefined;
   isLoading: boolean;
@@ -72,6 +75,7 @@ function GamesList({
   onRetry: () => void;
   favorites: string[];
   emptyMessage: string;
+  onSelectGame: (game: Game) => void;
 }) {
   if (isLoading) {
     return (
@@ -115,6 +119,7 @@ function GamesList({
             game={game}
             isFavorite={isFavorite}
             isCloseLate={closeLate}
+            onClick={() => onSelectGame(game)}
           />
         );
       })}
@@ -124,7 +129,7 @@ function GamesList({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export function TodayScreen({ favorites }: TodayScreenProps) {
+export function TodayScreen({ favorites, onSelectGame }: TodayScreenProps) {
   const { data: todayGames, isLoading, isError, refetch } = useGames();
   const {
     data: yesterdayGames,
@@ -133,7 +138,11 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
     refetch: yRefetch,
   } = useYesterdayGames();
 
-  // Section refs for sub-nav scrolling
+  const { data: spotlightPlayers, isLoading: spotlightLoading } = useSpotlight(
+    todayGames,
+    yesterdayGames
+  );
+
   const todayRef = useRef<HTMLDivElement>(null);
   const signalsRef = useRef<HTMLDivElement>(null);
   const yesterdayRef = useRef<HTMLDivElement>(null);
@@ -149,15 +158,16 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
     timeZone: "America/New_York",
   });
 
-  const yesterdayDate = new Date(Date.now() - 86_400_000).toLocaleDateString(
-    "en-US",
-    {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      timeZone: "America/New_York",
-    }
-  );
+  const yesterdayDate = new Date(Date.now() - 86_400_000).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "America/New_York",
+  });
+
+  const completedToday = todayGames?.filter((g) => g.status === "final") ?? [];
+  const spotlightSource =
+    completedToday.length > 0 ? "today" : (yesterdayGames?.length ?? 0) > 0 ? "yesterday" : "none";
 
   function scrollTo(ref: React.RefObject<HTMLDivElement | null>) {
     ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -165,7 +175,7 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
 
   return (
     <div>
-      {/* ── Top header (scrolls away) ── */}
+      {/* ── Top header ── */}
       <div className="px-4 pt-6 pb-4">
         <div className="flex items-baseline justify-between">
           <h1 className="text-[28px] font-bold text-white tracking-tight">Today</h1>
@@ -208,7 +218,7 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
         </div>
       </div>
 
-      {/* ── 1. Today Games section ── */}
+      {/* ── 1. Today Games ── */}
       <div ref={todayRef} className="px-4 pt-6 scroll-mt-12">
         <SectionLabel
           label="Today's Games"
@@ -228,22 +238,27 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
           onRetry={refetch}
           favorites={favorites}
           emptyMessage="No games scheduled today"
+          onSelectGame={onSelectGame}
         />
       </div>
 
-      {/* ── 2. Today's Signals section ── */}
+      {/* ── 2. Today's Signals ── */}
       <div ref={signalsRef} className="px-4 pt-8 scroll-mt-12">
         <SectionLabel label="Today's Signals" />
         <SignalsPanel />
       </div>
 
-      {/* ── 3. Player Spotlight placeholder ── */}
+      {/* ── 3. Player Spotlight ── */}
       <div className="px-4 pt-8">
         <SectionLabel label="Player Spotlight" />
-        <PlayerSpotlight />
+        <PlayerSpotlight
+          players={spotlightPlayers}
+          isLoading={spotlightLoading}
+          dataSource={spotlightSource}
+        />
       </div>
 
-      {/* ── 4. Yesterday Games section ── */}
+      {/* ── 4. Yesterday ── */}
       <div ref={yesterdayRef} className="px-4 pt-8 pb-8 scroll-mt-12">
         <SectionLabel
           label="Yesterday"
@@ -258,6 +273,7 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
           onRetry={yRefetch}
           favorites={favorites}
           emptyMessage="No games yesterday"
+          onSelectGame={onSelectGame}
         />
       </div>
     </div>

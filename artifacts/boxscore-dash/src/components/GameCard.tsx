@@ -4,6 +4,7 @@ interface GameCardProps {
   game: Game;
   isFavorite: boolean;
   isCloseLate?: boolean;
+  onClick?: () => void;
 }
 
 function StatusBadge({
@@ -42,14 +43,15 @@ function StatusBadge({
   );
 }
 
-export function GameCard({ game, isFavorite, isCloseLate }: GameCardProps) {
+export function GameCard({ game, isFavorite, isCloseLate, onClick }: GameCardProps) {
   const isLive = game.status === "live";
   const isFinal = game.status === "final";
   const hasScore = game.awayScore !== undefined && game.homeScore !== undefined;
 
   return (
     <div
-      className={`rounded-2xl mb-3 border overflow-hidden ${
+      onClick={onClick}
+      className={`rounded-2xl mb-3 border overflow-hidden ${onClick ? "cursor-pointer active:scale-[0.99] transition-transform" : ""} ${
         isCloseLate
           ? "bg-gray-800 border-orange-500/25 border-l-2 border-l-orange-500/60"
           : isFavorite

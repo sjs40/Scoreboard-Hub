@@ -1,0 +1,186 @@
+import { getTeam } from "./teamMap";
+import type {
+  GameBoxscore,
+  TeamBoxscore,
+  BoxscorePlayer,
+  BattingStats,
+  PitchingStats,
+  LinescoreData,
+  GameStatus,
+} from "@/types";
+
+const BASE = "https://statsapi.mlb.com/api/v1";
+
+/** Parse "5.2" innings pitched string to decimal (5.2 → 5.667) */
+export function parseIP(ip: string): number {
+  const [whole, thirds] = ip.split(".").map(Number);
+  return (whole ?? 0) + ((thirds ?? 0) / 3);
+}
+
+function parseBatting(raw: Record<string, number> | undefined): BattingStats | undefined {
+  if (!raw || raw.atBats === undefined) return undefined;
+  return {
+    ab: raw.atBats ?? 0,
+    h: raw.hits ?? 0,
+    hr: raw.homeRuns ?? 0,
+    rbi: raw.rbi ?? 0,
+    bb: raw.baseOnBalls ?? 0,
+    doubles: raw.doubles ?? 0,
+    triples: raw.triples ?? 0,
+    runs: raw.runs ?? 0,
+    k: raw.strikeOuts ?? 0,
+    totalBases: raw.totalBases ?? 0,
+  };
+}
+
+function parsePitching(raw: Record<string, unknown> | undefined): PitchingStats | undefined {
+  if (!raw || !raw.inningsPitched) return undefined;
+  const ip = String(raw.inningsPitched);
+  return {
+    ip,
+    ipDecimal: parseIP(ip),
+    er: Number(raw.earnedRuns ?? 0),
+    r: Number(raw.runs ?? 0),
+    k: Number(raw.strikeOuts ?? 0),
+    bb: Number(raw.baseOnBalls ?? 0),
+    h: Number(raw.hits ?? 0),
+    hr: Number(raw.homeRuns ?? 0),
+    wins: Number(raw.wins ?? 0),
+    losses: Number(raw.losses ?? 0),
+    saves: Number(raw.saves ?? 0),
+    holds: Number(raw.holds ?? 0),
+    pitches: Number(raw.numberOfPitches ?? 0),
+    strikes: Number(raw.strikes ?? 0),
+    note: typeof raw.note === "string" && raw.note ? raw.note : undefined,
+  };
+}
+
+function buildTeam(
+  rawTeam: Record<string, unknown>,
+  batterIds: number[],
+  pitcherIds: number[]
+): TeamBoxscore {
+  const teamId = (rawTeam.team as { id: number })?.id ?? 0;
+  const info = getTeam(teamId);
+  const teamStats = (rawTeam.teamStats as { batting: Record<string, number>; fielding: Record<string, number> }) ?? {};
+  const players = rawTeam.players as Record<string, MLBPlayer>;
+
+  const batters: BoxscorePlayer[] = batterIds
+    .map((id, idx) => {
+      const p = players[`ID${id}`];
+      if (!p) return null;
+      const batting = parseBatting(p.stats?.batting as Record<string, number> | undefined);
+      return {
+        id,
+        name: p.person?.fullName ?? "Unknown",
+        jerseyNumber: p.jerseyNumber,
+        position: p.position?.abbreviation ?? "?",
+        batting,
+        isStarter: idx < 9,
+        order: idx + 1,
+      };
+    })
+    .filter(Boolean) as BoxscorePlayer[];
+
+  const pitchers: BoxscorePlayer[] = pitcherIds
+    .map((id, idx) => {
+      const p = players[`ID${id}`];
+      if (!p) return null;
+      const pitching = parsePitching(p.stats?.pitching as Record<string, unknown> | undefined);
+      return {
+        id,
+        name: p.person?.fullName ?? "Unknown",
+        jerseyNumber: p.jerseyNumber,
+        position: "P",
+        pitching,
+        isStarter: idx === 0,
+      };
+    })
+    .filter(Boolean) as BoxscorePlayer[];
+
+  return {
+    teamId,
+    teamName: info.name,
+    abbr: info.abbr,
+    runs: teamStats.batting?.runs ?? 0,
+    hits: teamStats.batting?.hits ?? 0,
+    errors: teamStats.fielding?.errors ?? 0,
+    batters,
+    pitchers,
+  };
+}
+
+export async function fetchBoxscore(gamePk: string | number): Promise<GameBoxscore> {
+  const [boxRes, lsRes] = await Promise.all([
+    fetch(`${BASE}/game/${gamePk}/boxscore`),
+    fetch(`${BASE}/game/${gamePk}/linescore`),
+  ]);
+
+  if (!boxRes.ok) throw new Error(`Boxscore fetch failed: ${boxRes.status}`);
+  const box = await boxRes.json();
+
+  let linescore: LinescoreData | null = null;
+  if (lsRes.ok) {
+    const ls = await lsRes.json();
+    linescore = {
+      innings: (ls.innings ?? []).map((inn: MLBInning) => ({
+        num: inn.num,
+        ordinalNum: inn.ordinalNum,
+        away: { runs: inn.away?.runs },
+        home: { runs: inn.home?.runs },
+      })),
+      away: {
+        runs: ls.teams?.away?.runs ?? 0,
+        hits: ls.teams?.away?.hits ?? 0,
+        errors: ls.teams?.away?.errors ?? 0,
+      },
+      home: {
+        runs: ls.teams?.home?.runs ?? 0,
+        hits: ls.teams?.home?.hits ?? 0,
+        errors: ls.teams?.home?.errors ?? 0,
+      },
+      currentInning: ls.currentInning,
+      isTopInning: ls.isTopInning,
+    };
+  }
+
+  const away = buildTeam(box.teams.away, box.teams.away.batters ?? [], box.teams.away.pitchers ?? []);
+  const home = buildTeam(box.teams.home, box.teams.home.batters ?? [], box.teams.home.pitchers ?? []);
+
+  // Determine status from team runs (linescore teams match schedule status)
+  const hasScores = away.runs !== undefined && home.runs !== undefined;
+  const status: GameStatus = hasScores ? "final" : "scheduled";
+
+  return { gamePk: Number(gamePk), away, home, linescore, status };
+}
+
+/**
+ * Fetch boxscores for multiple games in parallel (capped at 6 to be safe).
+ * Used by the spotlight system.
+ */
+export async function fetchMultipleBoxscores(gamePks: string[]): Promise<GameBoxscore[]> {
+  const limited = gamePks.slice(0, 6);
+  const results = await Promise.allSettled(limited.map(fetchBoxscore));
+  return results
+    .filter((r): r is PromiseFulfilledResult<GameBoxscore> => r.status === "fulfilled")
+    .map((r) => r.value);
+}
+
+// ─── MLB API raw shapes ───────────────────────────────────────────────────────
+
+interface MLBPlayer {
+  person?: { fullName?: string };
+  jerseyNumber?: string;
+  position?: { abbreviation?: string };
+  stats?: {
+    batting?: Record<string, number>;
+    pitching?: Record<string, unknown>;
+  };
+}
+
+interface MLBInning {
+  num: number;
+  ordinalNum: string;
+  away?: { runs?: number };
+  home?: { runs?: number };
+}

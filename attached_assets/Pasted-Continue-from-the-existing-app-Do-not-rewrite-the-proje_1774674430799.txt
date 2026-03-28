@@ -1,0 +1,100 @@
+Continue from the existing app. Do not rewrite the project structure. Extend it cleanly.
+
+Goal:
+Implement a game detail screen and a real Player Spotlight card using the MLB Stats API only.
+
+Important data-source rule:
+- Do not add pybaseball
+- Do not add paid APIs
+- Use the MLB Stats API / current MLB API integration already in the project
+- Prefer the existing API utilities if present
+- If helpful, add a small typed data layer for the new endpoints
+
+Implement the following:
+
+1) GAME DETAIL SCREEN
+- Make each game card tappable
+- Add a game detail route/screen
+- Use MLB API data to show as much reliable detail as practical, including:
+  - teams
+  - score
+  - status
+  - inning / game state
+  - line score by inning if available
+  - hits and errors
+  - pitchers if available
+  - notable player stats if available
+- Keep the layout mobile-friendly and card-based
+- Handle loading, missing fields, and partial data gracefully
+
+2) PLAYER SPOTLIGHT
+Fully implement the Player Spotlight section on the Today screen using MLB API data.
+
+Placement:
+- below Today’s Signals
+- above Yesterday Games
+
+Data strategy:
+- Prefer completed games from today
+- If there are not enough completed games today, use yesterday’s completed games
+- Use game boxscore and related per-game player stats data already available from the MLB API
+- Build this using free MLB data only
+
+Selection logic:
+- Surface 1 featured player, or at most 2 if there is a meaningful hitter/pitcher split
+- Choose standout performances using a simple rule-based scoring model
+
+Suggested hitter scoring:
+- HR heavily weighted
+- then RBI
+- then hits
+- then extra-base hits
+
+Suggested pitcher scoring:
+- innings pitched
+- strikeouts
+- earned runs suppression
+- win/save bonus
+
+Display:
+- player name
+- team
+- short stat line
+- badge:
+  - Impact Bat
+  - Power Night
+  - Dominant Start
+  - Lockdown Relief
+- one short reason line like:
+  - “2 HR, 5 RBI in win”
+  - “7 IP, 1 ER, 9 K”
+
+Fallbacks:
+- If player-level stats are incomplete, use the most reliable standout player available from boxscore data
+- If there is still not enough data, render a graceful empty state instead of broken UI
+
+3) SHARED DATA UTILITIES
+Create or update reusable functions for:
+- extracting player stat lines from boxscore data
+- computing hitter spotlight score
+- computing pitcher spotlight score
+- selecting the best spotlight candidate
+- formatting concise player spotlight text
+
+4) MOBILE UX
+- Keep all new views optimized for iPhone Safari
+- Large tap targets
+- Readable spacing
+- Avoid dense tables unless they scroll cleanly
+- Keep the app fast and compact
+
+5) CODE QUALITY
+- Reuse existing components/utilities where possible
+- Avoid over-engineering
+- Keep files organized and names clear
+- Add comments where logic is non-obvious
+
+After implementation:
+- summarize what changed
+- explain exactly which MLB API responses/endpoints were used for game detail and spotlight
+- note any missing fields or reliability caveats
