@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "BoxScore Dash"
+version = "1.0.0"
+id = "artifacts/boxscore-dash"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24869
+
+[services.development]
+run = "pnpm --filter @workspace/boxscore-dash run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/boxscore-dash", "run", "build" ]
+publicDir = "artifacts/boxscore-dash/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24869"
+BASE_PATH = "/"

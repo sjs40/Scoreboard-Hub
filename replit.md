@@ -4,6 +4,28 @@
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
+## Artifacts
+
+### `artifacts/boxscore-dash` — BoxScore Dash (React + Vite)
+
+Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no backend, no database — pure frontend with mock data.
+
+**Screens:**
+- **Today** (`src/pages/TodayScreen.tsx`) — Games sorted live → scheduled → final. Highlights favorites.
+- **Favorites** (`src/pages/FavoritesScreen.tsx`) — Pick 1–3 favorite teams, stored in localStorage.
+- **Standings** (`src/pages/StandingsScreen.tsx`) — All 6 divisions with W/L/GB from mock data.
+
+**Key components:**
+- `src/components/GameCard.tsx` — Reusable game card (live badge, score, inning, etc.)
+- `src/components/BottomNav.tsx` — Sticky bottom navigation with SVG icons
+- `src/components/TeamPicker.tsx` — Team selection list for favorites
+
+**Data:**
+- `src/data/mockData.ts` — All mock game and standings data + MLB_TEAMS list
+- `src/hooks/useFavorites.ts` — localStorage-backed favorites state (max 3 teams)
+
+**Design:** Dark theme always active (dark class applied at mount), Tailwind CSS with custom HSL vars.
+
 ## Stack
 
 - **Monorepo tool**: pnpm workspaces
