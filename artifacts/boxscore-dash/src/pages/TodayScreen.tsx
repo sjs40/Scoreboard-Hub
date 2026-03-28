@@ -1,15 +1,17 @@
+import { useRef } from "react";
 import { GameCard } from "@/components/GameCard";
+import { SignalsPanel } from "@/components/SignalsPanel";
+import { PlayerSpotlight } from "@/components/PlayerSpotlight";
 import { useGames } from "@/hooks/useGames";
+import { useYesterdayGames } from "@/hooks/useYesterdayGames";
+import { smartSortGames, isCloseLateGame } from "@/utils/sorting";
 import type { Game } from "@/types";
 
 interface TodayScreenProps {
   favorites: string[];
 }
 
-function sortGames(games: Game[]): Game[] {
-  const order = { live: 0, scheduled: 1, final: 2 };
-  return [...games].sort((a, b) => order[a.status] - order[b.status]);
-}
+// ─── Skeleton ────────────────────────────────────────────────────────────────
 
 function GameSkeleton() {
   return (
@@ -37,22 +39,134 @@ function GameSkeleton() {
   );
 }
 
-export function TodayScreen({ favorites }: TodayScreenProps) {
-  const { data: games, isLoading, isError, refetch } = useGames();
+// ─── Section header ───────────────────────────────────────────────────────────
 
-  const today = new Date().toLocaleDateString("en-US", {
+function SectionLabel({
+  label,
+  badge,
+}: {
+  label: string;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline justify-between mb-4 mt-2">
+      <h2 className="text-[22px] font-bold text-white tracking-tight">{label}</h2>
+      {badge}
+    </div>
+  );
+}
+
+// ─── Games list with loading/error states ─────────────────────────────────────
+
+function GamesList({
+  games,
+  isLoading,
+  isError,
+  onRetry,
+  favorites,
+  emptyMessage,
+}: {
+  games: Game[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  favorites: string[];
+  emptyMessage: string;
+}) {
+  if (isLoading) {
+    return (
+      <div>
+        {[...Array(4)].map((_, i) => (
+          <GameSkeleton key={i} />
+        ))}
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-500 text-sm mb-3">Couldn't load games</p>
+        <button
+          onClick={onRetry}
+          className="px-4 py-2 rounded-xl bg-gray-800 border border-gray-700 text-sm text-gray-300 active:opacity-70"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!games || games.length === 0) {
+    return (
+      <div className="text-center py-8 text-gray-600 text-sm">{emptyMessage}</div>
+    );
+  }
+
+  return (
+    <div>
+      {games.map((game) => {
+        const isFavorite =
+          favorites.includes(game.awayTeam) || favorites.includes(game.homeTeam);
+        const closeLate = isCloseLateGame(game);
+        return (
+          <GameCard
+            key={game.id}
+            game={game}
+            isFavorite={isFavorite}
+            isCloseLate={closeLate}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── Main screen ──────────────────────────────────────────────────────────────
+
+export function TodayScreen({ favorites }: TodayScreenProps) {
+  const { data: todayGames, isLoading, isError, refetch } = useGames();
+  const {
+    data: yesterdayGames,
+    isLoading: yLoading,
+    isError: yError,
+    refetch: yRefetch,
+  } = useYesterdayGames();
+
+  // Section refs for sub-nav scrolling
+  const todayRef = useRef<HTMLDivElement>(null);
+  const signalsRef = useRef<HTMLDivElement>(null);
+  const yesterdayRef = useRef<HTMLDivElement>(null);
+
+  const sorted = todayGames ? smartSortGames(todayGames, favorites) : undefined;
+  const liveCount = sorted?.filter((g) => g.status === "live").length ?? 0;
+  const closeLateCount = sorted?.filter(isCloseLateGame).length ?? 0;
+
+  const todayDate = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",
     timeZone: "America/New_York",
   });
 
-  const sorted = games ? sortGames(games) : [];
-  const liveCount = sorted.filter((g) => g.status === "live").length;
+  const yesterdayDate = new Date(Date.now() - 86_400_000).toLocaleDateString(
+    "en-US",
+    {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      timeZone: "America/New_York",
+    }
+  );
+
+  function scrollTo(ref: React.RefObject<HTMLDivElement | null>) {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
-    <div className="px-4 pb-6">
-      <div className="pt-6 pb-5">
+    <div>
+      {/* ── Top header (scrolls away) ── */}
+      <div className="px-4 pt-6 pb-4">
         <div className="flex items-baseline justify-between">
           <h1 className="text-[28px] font-bold text-white tracking-tight">Today</h1>
           {liveCount > 0 && (
@@ -62,46 +176,90 @@ export function TodayScreen({ favorites }: TodayScreenProps) {
             </span>
           )}
         </div>
-        <p className="text-sm text-gray-500 mt-0.5">{today}</p>
+        <p className="text-sm text-gray-500 mt-0.5">{todayDate}</p>
       </div>
 
-      {isLoading && (
-        <div>
-          {[...Array(6)].map((_, i) => <GameSkeleton key={i} />)}
+      {/* ── Sticky sub-nav ── */}
+      <div
+        className="sticky z-20 bg-gray-950/95 backdrop-blur-sm border-b border-gray-800/60"
+        style={{ top: "env(safe-area-inset-top)" }}
+      >
+        <div className="flex px-4 py-2 gap-1">
+          {(
+            [
+              { label: "Games", ref: todayRef },
+              { label: "Signals", ref: signalsRef },
+              { label: "Yesterday", ref: yesterdayRef },
+            ] as const
+          ).map(({ label, ref }) => (
+            <button
+              key={label}
+              onClick={() => scrollTo(ref)}
+              className="flex-1 py-1.5 px-2 rounded-lg text-sm font-medium text-gray-400 active:bg-gray-800 active:text-white transition-colors"
+            >
+              {label}
+            </button>
+          ))}
+          {closeLateCount > 0 && (
+            <span className="self-center ml-1 px-2 py-0.5 rounded-full bg-orange-500/20 border border-orange-500/30 text-[10px] font-bold text-orange-400">
+              {closeLateCount} Close Late
+            </span>
+          )}
         </div>
-      )}
+      </div>
 
-      {isError && (
-        <div className="text-center py-16">
-          <p className="text-gray-400 text-base mb-1">Couldn't load games</p>
-          <p className="text-gray-600 text-sm mb-5">Check your connection and try again</p>
-          <button
-            onClick={() => refetch()}
-            className="px-5 py-2.5 rounded-xl bg-gray-800 border border-gray-700 text-sm text-gray-300 active:opacity-70"
-          >
-            Retry
-          </button>
-        </div>
-      )}
+      {/* ── 1. Today Games section ── */}
+      <div ref={todayRef} className="px-4 pt-6 scroll-mt-12">
+        <SectionLabel
+          label="Today's Games"
+          badge={
+            liveCount > 0 ? (
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-green-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                {liveCount} Live
+              </span>
+            ) : undefined
+          }
+        />
+        <GamesList
+          games={sorted}
+          isLoading={isLoading}
+          isError={isError}
+          onRetry={refetch}
+          favorites={favorites}
+          emptyMessage="No games scheduled today"
+        />
+      </div>
 
-      {!isLoading && !isError && sorted.length === 0 && (
-        <div className="text-center py-16 text-gray-500">
-          <p className="text-lg">No games today</p>
-        </div>
-      )}
+      {/* ── 2. Today's Signals section ── */}
+      <div ref={signalsRef} className="px-4 pt-8 scroll-mt-12">
+        <SectionLabel label="Today's Signals" />
+        <SignalsPanel />
+      </div>
 
-      {!isLoading && !isError && sorted.length > 0 && (
-        <div>
-          {sorted.map((game) => {
-            const isFavorite =
-              favorites.includes(game.awayTeam) ||
-              favorites.includes(game.homeTeam);
-            return (
-              <GameCard key={game.id} game={game} isFavorite={isFavorite} />
-            );
-          })}
-        </div>
-      )}
+      {/* ── 3. Player Spotlight placeholder ── */}
+      <div className="px-4 pt-8">
+        <SectionLabel label="Player Spotlight" />
+        <PlayerSpotlight />
+      </div>
+
+      {/* ── 4. Yesterday Games section ── */}
+      <div ref={yesterdayRef} className="px-4 pt-8 pb-8 scroll-mt-12">
+        <SectionLabel
+          label="Yesterday"
+          badge={
+            <span className="text-xs text-gray-600 font-medium">{yesterdayDate}</span>
+          }
+        />
+        <GamesList
+          games={yesterdayGames}
+          isLoading={yLoading}
+          isError={yError}
+          onRetry={yRefetch}
+          favorites={favorites}
+          emptyMessage="No games yesterday"
+        />
+      </div>
     </div>
   );
 }

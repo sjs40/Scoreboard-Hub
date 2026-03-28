@@ -16,20 +16,31 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 - **Standings** (`src/pages/StandingsScreen.tsx`) — All 6 divisions with W/L/GB from mock data.
 
 **Key components:**
-- `src/components/GameCard.tsx` — Reusable game card (live badge, score, inning, etc.)
+- `src/components/GameCard.tsx` — Reusable game card; supports `isCloseLate` orange badge for tense late-inning games
 - `src/components/BottomNav.tsx` — Sticky bottom navigation with SVG icons
 - `src/components/TeamPicker.tsx` — Team selection list for favorites
+- `src/components/SignalsPanel.tsx` — 4-subsection signals panel (Hottest, Cooling Off, Run Diff Trend, Watchlist)
+- `src/components/PlayerSpotlight.tsx` — Placeholder for upcoming player stats feature
 
 **Data (real MLB API):**
 - `src/api/mlb.ts` — Fetches live data from `statsapi.mlb.com` (free, no key required)
-  - `fetchTodayGames()` — today's schedule with linescore, auto-detects ET date
-  - `fetchStandings()` — full division standings for current season
+  - `fetchTodayGames()` / `fetchYesterdayGames()` — schedule with linescore + inningNum
+  - `fetchStandings()` — full division standings
+  - `fetchTeamSignalData()` — standings transformed into per-team signal data (last10, streak, run diff)
 - `src/api/teamMap.ts` — Static team ID→abbreviation/name/division map (30 teams)
-- `src/hooks/useGames.ts` — React Query hook, refetches every 60s for live games
-- `src/hooks/useStandings.ts` — React Query hook, 5-min stale time
+- `src/hooks/useGames.ts` — React Query, refetches every 60s
+- `src/hooks/useYesterdayGames.ts` — cached for session, no refetch
+- `src/hooks/useTeamSignals.ts` — React Query, 5-min stale, 10-min refetch
+- `src/hooks/useStandings.ts` — React Query, 5-min stale time
 - `src/hooks/useFavorites.ts` — localStorage-backed favorites state (max 3 teams)
 - `src/data/mockData.ts` — Re-exports MLB_TEAMS from teamMap (used by TeamPicker)
-- `src/types.ts` — Shared Game, Division, StandingsEntry types
+- `src/types.ts` — Shared types: Game, Division, StandingsEntry, TeamSignalData, WatchlistAlert
+
+**Utilities:**
+- `src/utils/sorting.ts` — `smartSortGames()`, `isCloseLateGame()` for smart sort logic
+- `src/utils/ratings.ts` — `computeRating()`, `getRatingLabel()`, `classifyHotSignal()`, `classifyColdSignal()`, `getWatchlistAlert()`
+
+**Note on run differential:** Last-10 run diff is prorated from season totals (`Math.round(seasonRunDiff / gamesPlayed * 10)`) — the public MLB Stats API doesn't expose a per-game run log for last 10 in the standings endpoint.
 
 **Design:** Dark theme always active (dark class applied at mount), Tailwind CSS with custom HSL vars.
 

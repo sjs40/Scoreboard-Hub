@@ -1,0 +1,149 @@
+You are updating an existing mobile-first baseball dashboard web app that already uses real MLB API data.
+
+Tech/context:
+- Existing app is a web app optimized for iPhone Safari
+- Keep the current stack and current design direction unless necessary
+- Do not add auth, database complexity, or backend over-engineering
+- Keep code modular, readable, and easy to extend
+
+Goal:
+Upgrade the Today experience, add smarter sorting, and add a rule-based signals/rating layer.
+
+Important UX decision:
+Use this Today tab structure exactly.
+
+TOP STICKY MINI-NAV INSIDE THE TODAY SCREEN
+- Add a compact sticky sub-nav with 3 buttons:
+  - Today
+  - Signals
+  - Yesterday
+- Tapping each button should smoothly scroll to that section
+
+MAIN SCROLL ORDER FOR THE TODAY SCREEN
+1. Today Games
+2. Today’s Signals
+3. Player Spotlight placeholder section
+4. Yesterday Games
+
+DEFAULT BEHAVIOR
+- When the user taps the main Today tab or loads this screen, it should land at the Today Games section
+- The user should scroll downward to reach Signals, then Player Spotlight, then Yesterday
+- Do not put Yesterday above Today in DOM order
+- Use refs / anchor IDs / scroll logic to make the section jumps reliable on mobile Safari
+
+Implement the following:
+
+1) TODAY GAMES SECTION
+- Keep the existing MLB API-powered games list
+- Add a clear “Today” section header
+- Keep the layout mobile-first and card-based
+
+2) YESTERDAY GAMES SECTION
+- Add a separate “Yesterday” section below Player Spotlight
+- Use the MLB API to fetch yesterday’s games
+- Show the same game card style, adapted for final scores
+- Handle no-games and loading states cleanly
+
+3) SMART SORTING FOR TODAY GAMES
+Sort games using this priority:
+- live games first
+- favorite team games pinned toward the top within each status bucket
+- among live games, games with a run differential of 1 or 2 in the 6th inning or later should be highlighted and prioritized
+- then scheduled games
+- then final games
+
+Implementation details:
+- Add a “Close Late” badge for live games in the 6th inning or later with a 1–2 run difference
+- Keep the sorting logic understandable and reusable in a utility function
+
+4) SIMPLE TEAM RATING SYSTEM
+Create reusable utilities for:
+- last 10 record
+- current streak
+- last 10 run differential
+- team rating
+- signal classification
+
+Rating formula:
+- last10WinPct = wins / 10
+- runDiffPerGame = runDiffLast10 / 10
+- rating = 50 + (last10WinPct - 0.5) * 40 + runDiffPerGame * 8
+- clamp between 0 and 100
+
+Rating labels:
+- 75+ = Strong
+- 60 to 74 = Solid
+- 45 to 59 = Neutral
+- 30 to 44 = Weak
+- below 30 = Cold
+
+5) TODAY’S SIGNALS PANEL
+Add a mobile-friendly card section titled “Today’s Signals” below Today Games.
+
+This panel has 4 subsections:
+
+A. Hottest Teams
+- top 3 teams
+- show:
+  - team name
+  - last 10 record
+  - current streak
+  - run differential over last 10
+  - signal label
+
+Rules:
+- Very Hot: last 10 is 8-2 or better and run diff over last 10 is +10 or better
+- Hot: last 10 is 7-3 or better and run diff is positive
+
+B. Cooling Off
+- top 3 teams
+- show:
+  - team name
+  - last 10 record
+  - current streak
+  - run differential over last 10
+  - signal label
+
+Rules:
+- Sliding: last 10 is 3-7 or worse and run diff is negative
+- Cold: last 10 is 2-8 or worse and run diff is -10 or worse
+
+C. Best Run Differential Trend
+- top 3 teams by run differential over the last 10 games
+- show:
+  - team name
+  - last 10 record
+  - last 10 run differential
+  - short label “Strong underlying form”
+
+D. Watchlist Alerts
+- show 2 or 3 teams with rule-based alerts
+- supported alert types:
+  - Buy Low Candidate
+  - Overheated
+  - Close Watch
+
+Rules:
+- Buy Low Candidate: last 10 record is 4-6 or worse, but run differential over last 10 is 0 or better
+- Overheated: last 10 record is 7-3 or better, but run differential over last 10 is only +1 to +5
+- Close Watch: around .500 over last 10, with improving run differential or a positive recent streak
+
+For each alert, show:
+- team name
+- alert label
+- short one-line explanation
+
+6) PLAYER SPOTLIGHT PLACEHOLDER
+- Add the section and component placeholder below Today’s Signals and above Yesterday
+- It can show a temporary loading or placeholder state for now
+- We will implement it fully in the next pass
+
+7) CODE QUALITY
+- Keep utilities separate from UI components
+- Add comments where the logic is not obvious
+- Keep styling consistent with the existing app
+- Make sure the app still runs cleanly in Replit
+
+After implementation:
+- summarize the files/components/utilities you added or changed
+- explain any MLB API limitations or fallback assumptions
