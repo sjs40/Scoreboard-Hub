@@ -4,37 +4,29 @@
  * Selects the single most impactful play in the game using play-by-play data.
  *
  * Priority rules (highest to lowest):
- *  1. Go-ahead RBI in inning 6+ (final lead setter)
- *  2. Multi-run HR that reversed or extended the lead
- *  3. Key out to escape a bases-loaded jam in a tight game
- *  4. Insurance run sequence in inning 8+ when game was still within 2
- *  5. Largest single-play run swing in inning 6+
+ *  1. Go-ahead RBI in inning 6+ that SET the final lead direction
+ *  2. Multi-run HR (2+ RBI) in inning 5+ that reversed or significantly extended a lead
+ *  3. Bases-loaded escape (true bases loaded: 1B + 2B + 3B) in a game within 2 runs
+ *  4. Insurance run in inning 8+ that extended a 1-run lead to 2+ (genuinely close beforehand)
+ *  5. Largest single-play run swing ≥ 2 runs in inning 6+ (fallback, only quality plays)
  *
- * Returns null cleanly if play-by-play data is empty or yields no clear candidate.
- *
- * Data source: play-by-play (Play[])
+ * Returns null if no candidate clears a minimum quality bar.
  */
 
 import type { Play } from "@/types";
 import type { TurningPoint, TurningPointEvent } from "./types";
 
-// ─── Play scoring helper ──────────────────────────────────────────────────────
+// ─── Run swing helper ─────────────────────────────────────────────────────────
 
-/** How much did this play shift the run differential? */
 function runSwing(play: Play, prevAway: number, prevHome: number): number {
-  const newDiff = play.result.awayScore - play.result.homeScore;
-  const oldDiff = prevAway - prevHome;
-  return Math.abs(newDiff - oldDiff);
+  return Math.abs(
+    (play.result.awayScore - play.result.homeScore) - (prevAway - prevHome)
+  );
 }
 
-// ─── Individual detection rules ───────────────────────────────────────────────
+// ─── Rule 1: Final go-ahead RBI in inning 6+ ─────────────────────────────────
 
-/**
- * Rule 1: Go-ahead RBI in inning 6+
- * The last play that produced a lead change at inning 6 or later.
- */
 function findGoAheadRBI(plays: Play[]): TurningPoint | null {
-  // Walk plays forward, tracking lead direction. Find last lead change in 6+.
   let prevDiff = 0;
   let lastGoAhead: (Play & { prevDiff: number }) | null = null;
 
@@ -44,7 +36,7 @@ function findGoAheadRBI(plays: Play[]): TurningPoint | null {
       p.about.inning >= 6 &&
       p.result.rbi > 0 &&
       prevDiff !== 0 &&
-      Math.sign(diff) !== Math.sign(prevDiff) // lead changed
+      Math.sign(diff) !== Math.sign(prevDiff)
     ) {
       lastGoAhead = { ...p, prevDiff };
     }
@@ -53,40 +45,32 @@ function findGoAheadRBI(plays: Play[]): TurningPoint | null {
 
   if (!lastGoAhead) return null;
 
-  const isTop = lastGoAhead.about.halfInning === "top";
+  const inning = lastGoAhead.about.inning;
+  const ordinal = inningOrdinal(inning);
   const scorer = lastGoAhead.result.awayScore > lastGoAhead.result.homeScore ? "away" : "home";
-  const teamName = scorer === "away" ? "Away" : "Home";
 
   return {
-    inning: lastGoAhead.about.inning,
+    inning,
     halfInning: lastGoAhead.about.halfInning,
     playerName: lastGoAhead.matchup.batter.fullName,
-    teamName,
+    teamName: scorer === "away" ? "Away" : "Home",
     eventType: "Go-Ahead RBI",
-    eventDescription: lastGoAhead.result.description || `${lastGoAhead.result.event} in the ${lastGoAhead.about.inning}th`,
-    shortWhyItMattered: `Gave their team the lead for good in the ${lastGoAhead.about.inning}th — the moment the game turned.`,
+    eventDescription: lastGoAhead.result.description || `RBI in the ${ordinal}`,
+    shortWhyItMattered: `Flipped the lead in the ${ordinal} and held on — the moment the game changed hands for good.`,
   };
 }
 
-/**
- * Rule 2: Multi-run HR that changed or extended the lead.
- * Looks for HRs with 2+ RBI in inning 5+ that either reversed or built a significant lead.
- */
+// ─── Rule 2: Multi-run HR (2+ RBI) in inning 5+ ──────────────────────────────
+
 function findMultiRunHR(plays: Play[]): TurningPoint | null {
   let prevAway = 0;
   let prevHome = 0;
   let best: { play: Play; swing: number } | null = null;
 
   for (const p of plays) {
-    if (
-      p.about.inning >= 5 &&
-      p.result.event === "Home Run" &&
-      p.result.rbi >= 2
-    ) {
+    if (p.about.inning >= 5 && p.result.event === "Home Run" && p.result.rbi >= 2) {
       const swing = runSwing(p, prevAway, prevHome);
-      if (!best || swing > best.swing) {
-        best = { play: p, swing };
-      }
+      if (!best || swing > best.swing) best = { play: p, swing };
     }
     prevAway = p.result.awayScore;
     prevHome = p.result.homeScore;
@@ -94,6 +78,7 @@ function findMultiRunHR(plays: Play[]): TurningPoint | null {
 
   if (!best) return null;
   const { play } = best;
+  const ordinal = inningOrdinal(play.about.inning);
 
   return {
     inning: play.about.inning,
@@ -101,73 +86,84 @@ function findMultiRunHR(plays: Play[]): TurningPoint | null {
     playerName: play.matchup.batter.fullName,
     teamName: play.about.halfInning === "top" ? "Away" : "Home",
     eventType: "Multi-Run HR",
-    eventDescription: play.result.description || `${play.result.rbi}-run home run in the ${play.about.inning}th`,
-    shortWhyItMattered: `A ${play.result.rbi}-run blast shifted the run differential by ${best.swing} — the biggest single-swing play of the game.`,
+    eventDescription: play.result.description || `${play.result.rbi}-run home run in the ${ordinal}`,
+    shortWhyItMattered: `${play.result.rbi}-run shot in the ${ordinal} swung the run differential by ${best.swing} — the biggest single blow of the game.`,
   };
 }
 
-/**
- * Rule 3: Key strikeout/out to escape a bases-loaded jam.
- * Identify plays where runners were loaded (bases 1B, 2B, 3B occupied) and a
- * strikeout ended a threatening half-inning with a tight score.
- */
+// ─── Rule 3: True bases-loaded escape in a tight game ────────────────────────
+
 function findKeyJamEscape(plays: Play[]): TurningPoint | null {
   for (const p of plays) {
     if (p.about.inning < 5) continue;
-    if (p.result.event !== "Strikeout" && p.result.event !== "Groundout" && p.result.event !== "Flyout") continue;
+    if (
+      p.result.event !== "Strikeout" &&
+      p.result.event !== "Groundout" &&
+      p.result.event !== "Flyout" &&
+      p.result.event !== "Lineout"
+    ) continue;
 
-    // Check if bases were loaded BEFORE this play (runners on 1B, 2B, 3B in movement.start)
+    // True bases loaded: 1B, 2B, AND 3B all occupied before this play
     const starts = p.runners.map((r) => r.movement.start).filter(Boolean);
-    const basesLoaded =
-      starts.includes("1B") &&
-      (starts.includes("2B") || starts.includes("3B"));
+    const trueBasesLoaded =
+      starts.includes("1B") && starts.includes("2B") && starts.includes("3B");
 
-    if (!basesLoaded) continue;
+    if (!trueBasesLoaded) continue;
 
-    // Only flag if the score was close (≤2 runs difference)
+    // Only flag if the score was genuinely close (≤ 1 run)
     const diff = Math.abs(p.result.awayScore - p.result.homeScore);
-    if (diff > 2) continue;
+    if (diff > 1) continue;
 
     const pitcherTeam = p.about.halfInning === "top" ? "Home" : "Away";
+    const ordinal = inningOrdinal(p.about.inning);
+    const gameState = diff === 0 ? "a tied" : "a 1-run";
+
     return {
       inning: p.about.inning,
       halfInning: p.about.halfInning,
       playerName: p.matchup.pitcher.fullName,
       teamName: pitcherTeam,
       eventType: "Key Strikeout",
-      eventDescription: p.result.description || `${p.result.event} with bases loaded in the ${p.about.inning}th`,
-      shortWhyItMattered: `Escaped a bases-loaded jam in a ${diff === 0 ? "tied" : `${diff}-run`} game — prevented what could have been a decisive inning.`,
+      eventDescription: p.result.description || `${p.result.event} with bases loaded in the ${ordinal}`,
+      shortWhyItMattered: `Escaped a bases-loaded jam in ${gameState} game — prevented a potentially decisive inning.`,
     };
   }
   return null;
 }
 
-/**
- * Rule 4: Insurance run in inning 8+ when game was still within 2.
- */
+// ─── Rule 4: True insurance run in inning 8+ ─────────────────────────────────
+// Only fires when the game was within 1 run BEFORE the scoring play (genuinely close)
+
 function findInsuranceRuns(plays: Play[]): TurningPoint | null {
+  let prevAway = 0;
+  let prevHome = 0;
+
   for (const p of plays) {
-    if (p.about.inning < 8 || !p.about.isScoringPlay || p.result.rbi === 0) continue;
-    const diff = Math.abs(p.result.awayScore - p.result.homeScore);
-    // The run made it a 2+ run game — previously close
-    if (diff >= 2 && diff <= 4) {
-      return {
-        inning: p.about.inning,
-        halfInning: p.about.halfInning,
-        playerName: p.matchup.batter.fullName,
-        teamName: p.about.halfInning === "top" ? "Away" : "Home",
-        eventType: "Insurance Runs",
-        eventDescription: p.result.description || `${p.result.rbi} RBI in the ${p.about.inning}th`,
-        shortWhyItMattered: `Pushed the lead to ${diff} in the ${p.about.inning}th — enough of a cushion to effectively seal it.`,
-      };
+    if (p.about.inning >= 8 && p.about.isScoringPlay && p.result.rbi > 0) {
+      const prevDiff = Math.abs(prevAway - prevHome);
+      const newDiff = Math.abs(p.result.awayScore - p.result.homeScore);
+      // Game was within 1 run BEFORE this play, and now extended to 2+
+      if (prevDiff <= 1 && newDiff >= 2 && newDiff <= 4) {
+        const ordinal = inningOrdinal(p.about.inning);
+        return {
+          inning: p.about.inning,
+          halfInning: p.about.halfInning,
+          playerName: p.matchup.batter.fullName,
+          teamName: p.about.halfInning === "top" ? "Away" : "Home",
+          eventType: "Insurance Runs",
+          eventDescription: p.result.description || `${p.result.rbi} RBI in the ${ordinal}`,
+          shortWhyItMattered: `Extended a 1-run lead to ${newDiff} in the ${ordinal} — enough cushion to effectively seal the win.`,
+        };
+      }
     }
+    prevAway = p.result.awayScore;
+    prevHome = p.result.homeScore;
   }
   return null;
 }
 
-/**
- * Rule 5: Fallback — largest run swing play in inning 6+ (generic).
- */
+// ─── Rule 5: Largest run swing in inning 6+ (minimum 2 runs) ─────────────────
+
 function findLargestSwing(plays: Play[]): TurningPoint | null {
   let prevAway = 0;
   let prevHome = 0;
@@ -176,16 +172,17 @@ function findLargestSwing(plays: Play[]): TurningPoint | null {
   for (const p of plays) {
     if (p.about.inning >= 6 && p.about.isScoringPlay) {
       const swing = runSwing(p, prevAway, prevHome);
-      if (!best || swing > best.swing) {
-        best = { play: p, swing };
-      }
+      if (!best || swing > best.swing) best = { play: p, swing };
     }
     prevAway = p.result.awayScore;
     prevHome = p.result.homeScore;
   }
 
-  if (!best || best.swing < 1) return null;
+  // Require at least a 2-run swing to be worth calling out
+  if (!best || best.swing < 2) return null;
+
   const { play } = best;
+  const ordinal = inningOrdinal(play.about.inning);
 
   return {
     inning: play.about.inning,
@@ -193,21 +190,24 @@ function findLargestSwing(plays: Play[]): TurningPoint | null {
     playerName: play.matchup.batter.fullName,
     teamName: play.about.halfInning === "top" ? "Away" : "Home",
     eventType: "Go-Ahead RBI",
-    eventDescription: play.result.description || `${play.result.event} in the ${play.about.inning}th`,
-    shortWhyItMattered: `The biggest single-play swing of the game — shifted the run differential by ${best.swing} run${best.swing !== 1 ? "s" : ""}.`,
+    eventDescription: play.result.description || `${play.result.event} in the ${ordinal}`,
+    shortWhyItMattered: `The biggest single-play swing of the game — a ${best.swing}-run shift in the ${ordinal}.`,
   };
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function inningOrdinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 export function findTurningPoint(plays: Play[]): TurningPoint | null {
-  if (!plays.length) {
-    // No play-by-play data available — degrade cleanly
-    console.debug("[TurningPoint] No play-by-play data, returning null");
-    return null;
-  }
+  if (!plays.length) return null;
 
-  // Try rules in priority order
   const result =
     findGoAheadRBI(plays) ??
     findMultiRunHR(plays) ??
@@ -217,9 +217,7 @@ export function findTurningPoint(plays: Play[]): TurningPoint | null {
     null;
 
   if (result) {
-    console.debug(`[TurningPoint] "${result.eventType}" by ${result.playerName} in inning ${result.inning}`);
-  } else {
-    console.debug("[TurningPoint] No clear turning point found");
+    console.debug(`[TurningPoint] "${result.eventType}" by ${result.playerName} inn${result.inning}`);
   }
 
   return result;

@@ -1,8 +1,9 @@
 /**
  * impactPlayers.ts — Part 1: Impact Players
  *
- * Scores all hitters and pitchers in a game using the spec formulas,
- * then selects top performers and toughest nights.
+ * Scores all hitters and pitchers in a game, selects top performers and
+ * notable tough nights. Labels are only applied when the score clearly
+ * clears a quality threshold — no weak labels.
  *
  * Data source: boxscore (BattingStats, PitchingStats per player)
  */
@@ -15,48 +16,49 @@ import type {
   PitcherLabel,
 } from "./types";
 
-// ─── Scoring formulas ─────────────────────────────────────────────────────────
-// Thresholds are easy to tune — all weights are named constants here.
+// ─── Scoring weights ──────────────────────────────────────────────────────────
 
-const HITTER_WEIGHTS = {
-  hits: 1,
-  doubles: 1,
-  triples: 2,
-  homeRuns: 4,
-  rbi: 1.5,
-  runs: 1,
-  walks: 0.5,
-  stolenBases: 1,
-  strikeouts: -0.5,
-  leftOnBase: -0.25,
+const HW = {
+  hits:         1,
+  doubles:      1,
+  triples:      2,
+  homeRuns:     4,
+  rbi:          1.5,
+  runs:         1,
+  walks:        0.5,
+  stolenBases:  1,
+  strikeouts:  -0.5,
+  leftOnBase:  -0.25,
 } as const;
 
-const PITCHER_WEIGHTS = {
-  inningsPitched: 2,
-  strikeouts: 0.75,
-  holds: 1,
-  saves: 2,
-  win: 1,
-  earnedRuns: -2,
-  hitsAllowed: -0.5,
-  walksAllowed: -0.5,
+const PW = {
+  inningsPitched:  2,
+  strikeouts:      0.75,
+  holds:           1,
+  saves:           2,
+  win:             1,
+  earnedRuns:     -2,
+  hitsAllowed:    -0.5,
+  walksAllowed:   -0.5,
   homeRunsAllowed: -1.5,
 } as const;
 
 // ─── Label thresholds ─────────────────────────────────────────────────────────
+// Raised "Quietly Strong" from 4.5 → 5.0 to reduce noise.
+// "Rough Night" requires minimum 3 AB so pinch-hitters don't flood it.
 
-function hitterLabel(score: number): HitterLabel | null {
+function hitterLabel(score: number, ab: number): HitterLabel | null {
   if (score >= 8) return "Big Night";
   if (score >= 6) return "Impact Bat";
-  if (score >= 4.5) return "Quietly Strong";
-  if (score <= -1) return "Rough Night";
-  return null; // not notable enough to surface
+  if (score >= 5) return "Quietly Strong";
+  if (score <= -1.5 && ab >= 3) return "Rough Night";  // meaningful sample
+  return null;
 }
 
 function pitcherLabel(score: number): PitcherLabel | null {
   if (score >= 10) return "Dominant Start";
-  if (score >= 5) return "Shutdown Relief";
-  if (score <= -2) return "Got Hit Hard";
+  if (score >= 5)  return "Shutdown Relief";
+  if (score <= -3) return "Got Hit Hard";   // raised from -2 → -3 to reduce noise
   return null;
 }
 
@@ -66,16 +68,16 @@ function scoreHitter(p: BoxscorePlayer): number {
   const b = p.batting;
   if (!b) return 0;
   return (
-    b.h * HITTER_WEIGHTS.hits +
-    b.doubles * HITTER_WEIGHTS.doubles +
-    b.triples * HITTER_WEIGHTS.triples +
-    b.hr * HITTER_WEIGHTS.homeRuns +
-    b.rbi * HITTER_WEIGHTS.rbi +
-    b.runs * HITTER_WEIGHTS.runs +
-    b.bb * HITTER_WEIGHTS.walks +
-    b.stolenBases * HITTER_WEIGHTS.stolenBases +
-    b.k * HITTER_WEIGHTS.strikeouts +
-    b.lob * HITTER_WEIGHTS.leftOnBase
+    b.h     * HW.hits +
+    b.doubles * HW.doubles +
+    b.triples * HW.triples +
+    b.hr    * HW.homeRuns +
+    b.rbi   * HW.rbi +
+    b.runs  * HW.runs +
+    b.bb    * HW.walks +
+    b.stolenBases * HW.stolenBases +
+    b.k     * HW.strikeouts +
+    b.lob   * HW.leftOnBase
   );
 }
 
@@ -83,15 +85,15 @@ function scorePitcher(p: BoxscorePlayer): number {
   const pt = p.pitching;
   if (!pt) return 0;
   return (
-    pt.ipDecimal * PITCHER_WEIGHTS.inningsPitched +
-    pt.k * PITCHER_WEIGHTS.strikeouts +
-    pt.holds * PITCHER_WEIGHTS.holds +
-    pt.saves * PITCHER_WEIGHTS.saves +
-    pt.wins * PITCHER_WEIGHTS.win +
-    pt.er * PITCHER_WEIGHTS.earnedRuns +
-    pt.h * PITCHER_WEIGHTS.hitsAllowed +
-    pt.bb * PITCHER_WEIGHTS.walksAllowed +
-    pt.hr * PITCHER_WEIGHTS.homeRunsAllowed
+    pt.ipDecimal * PW.inningsPitched +
+    pt.k  * PW.strikeouts +
+    pt.holds * PW.holds +
+    pt.saves * PW.saves +
+    pt.wins  * PW.win +
+    pt.er    * PW.earnedRuns +
+    pt.h     * PW.hitsAllowed +
+    pt.bb    * PW.walksAllowed +
+    pt.hr    * PW.homeRunsAllowed
   );
 }
 
@@ -123,63 +125,60 @@ function pitcherStatLine(p: BoxscorePlayer): string {
   return parts.join(", ");
 }
 
-// ─── Reason generators ────────────────────────────────────────────────────────
+// ─── Reason generators (concise, specific) ───────────────────────────────────
 
 function hitterReason(p: BoxscorePlayer, label: HitterLabel): string {
   const b = p.batting;
   if (!b) return "";
-  if (label === "Big Night") {
-    if (b.hr >= 2) return `Dominated with ${b.hr} home runs and ${b.rbi} RBI`;
-    if (b.rbi >= 4) return `Drove in ${b.rbi} and powered the offense`;
-    return `Went ${b.h}-for-${b.ab} with ${b.rbi} RBI to carry the lineup`;
+  switch (label) {
+    case "Big Night":
+      if (b.hr >= 2) return `Went deep ${b.hr} times — ${b.rbi} RBI drove the offense`;
+      if (b.rbi >= 4) return `Drove in ${b.rbi} and was the catalyst all night`;
+      if (b.h >= 3)   return `${b.h}-for-${b.ab} with ${b.rbi} RBI — the best bat in the lineup`;
+      return `${b.h}-for-${b.ab}, ${b.rbi} RBI — carried the offense`;
+    case "Impact Bat":
+      if (b.hr >= 1) return `${b.rbi}-RBI shot — supplied a key run`;
+      if (b.rbi >= 2) return `${b.h} hits, ${b.rbi} RBI — came through when needed`;
+      return `${b.h}-for-${b.ab} — a solid contribution in the middle of the lineup`;
+    case "Quietly Strong":
+      if (b.bb > 0 && b.runs > 0) return `Got on base and scored — did the little things right`;
+      return `${b.h} hits, ${b.runs} run${b.runs !== 1 ? "s" : ""} — steady without flashy`;
+    case "Rough Night":
+      if (b.k >= 3) return `${b.k} strikeouts — struggled to make contact all night`;
+      if (b.k > 0 && b.lob > 0) return `${b.k} strikeout${b.k !== 1 ? "s" : ""}, left ${b.lob} on base`;
+      return `Went ${b.h}-for-${b.ab} — couldn't get anything going`;
   }
-  if (label === "Impact Bat") {
-    if (b.hr >= 1) return `Came up big with a home run and ${b.rbi} RBI`;
-    return `Solid all-around game: ${b.h} hits, ${b.rbi} RBI`;
-  }
-  if (label === "Quietly Strong") {
-    return `Consistent contributor — ${b.h} hits and ${b.runs} run${b.runs !== 1 ? "s" : ""}`;
-  }
-  if (label === "Rough Night") {
-    return `Struggled at the plate with ${b.k} strikeout${b.k !== 1 ? "s" : ""} and left ${b.lob} on base`;
-  }
-  return "";
 }
 
 function pitcherReason(p: BoxscorePlayer, label: PitcherLabel): string {
   const pt = p.pitching;
   if (!pt) return "";
-  if (label === "Dominant Start") {
-    return `Threw ${pt.ip} innings, allowing just ${pt.er} ER with ${pt.k} strikeouts`;
+  switch (label) {
+    case "Dominant Start":
+      if (pt.k >= 8) return `${pt.ip} innings, ${pt.k} Ks — overpowering from the first pitch`;
+      if (pt.er === 0) return `${pt.ip} innings of shutout ball with ${pt.k} punchouts`;
+      return `${pt.ip} IP, ${pt.er} ER, ${pt.k} K — a strong workload that kept the offense in it`;
+    case "Shutdown Relief":
+      if (pt.saves > 0) return `Closed it out — ${pt.k} K, ${pt.er} ER in ${pt.ip} IP`;
+      return `Came in and slammed the door — ${pt.k} K in ${pt.ip} scoreless innings`;
+    case "Got Hit Hard":
+      return `${pt.h} hits and ${pt.er} ER in ${pt.ip} innings — couldn't get through the lineup`;
   }
-  if (label === "Shutdown Relief") {
-    if (pt.saves > 0) return `Nailed the save with ${pt.k} punchouts in ${pt.ip} innings`;
-    return `Came in and shut the door — ${pt.k} K, ${pt.er} ER in ${pt.ip} IP`;
-  }
-  if (label === "Got Hit Hard") {
-    return `Struggled: allowed ${pt.h} hits and ${pt.er} ER in ${pt.ip} innings`;
-  }
-  return "";
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 export function computeImpactPlayers(boxscore: GameBoxscore): ImpactPlayersResult {
-  const sides = [
-    { team: boxscore.away, side: "away" as const },
-    { team: boxscore.home, side: "home" as const },
-  ];
-
   const allImpact: ImpactPlayer[] = [];
 
-  for (const { team } of sides) {
-    // Score all hitters with at least 1 PA
+  for (const team of [boxscore.away, boxscore.home]) {
+    // Hitters: require at least 1 AB
     for (const player of team.batters) {
-      if (!player.batting || player.batting.ab === 0) continue;
+      const b = player.batting;
+      if (!b || b.ab < 1) continue;
       const score = scoreHitter(player);
-      const label = hitterLabel(score);
+      const label = hitterLabel(score, b.ab);
       if (!label) continue;
-
       allImpact.push({
         playerId: player.id,
         playerName: player.name,
@@ -194,13 +193,12 @@ export function computeImpactPlayers(boxscore: GameBoxscore): ImpactPlayersResul
       });
     }
 
-    // Score all pitchers
+    // Pitchers: all with pitching stats
     for (const player of team.pitchers) {
       if (!player.pitching) continue;
       const score = scorePitcher(player);
       const label = pitcherLabel(score);
       if (!label) continue;
-
       allImpact.push({
         playerId: player.id,
         playerName: player.name,
@@ -216,13 +214,13 @@ export function computeImpactPlayers(boxscore: GameBoxscore): ImpactPlayersResul
     }
   }
 
-  // Top performers: highest positive impact scores (up to 3)
+  // Top performers: highest positive scores (up to 3)
   const topPerformers = allImpact
     .filter((p) => p.impactScore > 0)
     .sort((a, b) => b.impactScore - a.impactScore)
     .slice(0, 3);
 
-  // Tough nights: most negative impact (up to 2)
+  // Tough nights: worst negative scores (up to 2)
   const toughNights = allImpact
     .filter((p) => p.impactScore < 0)
     .sort((a, b) => a.impactScore - b.impactScore)

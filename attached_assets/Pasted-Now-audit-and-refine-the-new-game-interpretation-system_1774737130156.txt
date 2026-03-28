@@ -1,0 +1,82 @@
+Now audit and refine the new game interpretation system so it feels credible, not noisy or random.
+
+Goal:
+Improve explanation quality, tune thresholds, and verify that the UI is surfacing genuinely useful takeaways.
+
+Tasks:
+
+1) VERIFY WITH REAL GAMES
+Test the interpretation layer on several different game types:
+- a true close late game
+- a blowout
+- a misleading final score game
+- a low-scoring pitching duel
+- a game with lots of stranded runners / missed chances
+
+For each test game, print/log:
+- gameFeel result
+- turningPoint result
+- top impact players
+- team pressure notes
+- whyItMattered
+- mostSurprisingStat
+
+2) TUNE NOISY OUTPUT
+Review the rules and reduce weak or cheesy outputs.
+
+Requirements:
+- do not surface trivial “surprising stats”
+- do not label a game as dramatic without real support
+- do not generate “why this game mattered” if the signal is weak
+- prefer no card over a bad card
+- reduce repetitive phrasing
+
+3) IMPROVE EXPLANATION QUALITY
+Tighten the one-line summaries so they are concise and specific.
+
+Good style examples:
+- Tied after seven, with the tying run aboard in the ninth
+- Final score looked comfortable, but late insurance changed the shape
+- Threatened repeatedly but went cold with runners in scoring position
+- Won despite being outhit 11-6
+
+Avoid vague filler language.
+
+4) TUNE THRESHOLDS
+Review and adjust thresholds if needed for:
+- impact player labels
+- game tension labels
+- missed chances notes
+- surprising stat triggers
+- why-it-mattered tags
+
+Keep the logic interpretable and rule-based.
+
+5) IMPROVE TURNING POINT RELIABILITY
+If turning-point selection is too weak or unstable:
+- tighten event selection rules
+- prefer cleaner, more obviously game-swinging events
+- hide the card when event quality is weak
+
+6) IMPROVE MOST SURPRISING STAT PRIORITIZATION
+Create a ranked order for surprising stat candidates so the best one wins.
+
+Prioritize strong examples like:
+- winning while badly outhit
+- extreme strand counts
+- awful RISP conversion with lots of traffic
+- scoring efficiency outliers
+- never trailing in a game with a deceptively close final score
+
+7) FINAL UX PASS
+Make sure the interpretation layer feels compact and useful on mobile:
+- no oversized cards
+- no duplicated data
+- no clutter
+- maintain clear visual hierarchy
+
+8) FINAL OUTPUT
+After refinements:
+- summarize the tuning changes made
+- note any interpretation types you suppressed because they were too noisy
+- confirm which features are now production-ready vs still heuristic-heavy

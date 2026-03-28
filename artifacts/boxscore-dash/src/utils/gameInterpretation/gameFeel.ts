@@ -6,8 +6,6 @@
  *
  * Primary data source: linescore (inning-by-inning runs)
  * Secondary: play-by-play (for late-game runner context)
- *
- * All rule weights are named constants for easy tuning.
  */
 
 import type { LinescoreData, Play } from "@/types";
@@ -16,23 +14,21 @@ import type { GameFeelResult, GameFeelLabel, GameFeelFlag } from "./types";
 // ─── Rule weights ─────────────────────────────────────────────────────────────
 
 const WEIGHTS = {
-  tiedAfter5: 20,
-  tiedAfter7: 15,
-  leadChangeAfter5: 15,      // per lead change (additive)
-  tyingRunLate: 12,          // tying run on base in inning 8+
-  goAheadRunLate: 10,        // go-ahead run at bat in inning 8+
-  diffOneInning7plus: 8,
-  diffTwoInning7plus: 5,
-  earlyBlowout: -15,         // penalty: led by 5+ by inning 4 and controlled the game
+  tiedAfter5:       18,   // score tied entering 6th
+  tiedAfter7:       15,   // score tied entering 8th
+  tiedInNinth:      28,   // score tied at any point in inning 9+
+  leadChangeAfter5: 15,   // per lead change after inning 5 (additive)
+  tyingRunLate:     12,   // score tied in inning 8+ (from play-by-play)
+  goAheadRunLate:   10,   // go-ahead scoring play in inning 8+ when diff ≤ 2
+  diffOneInning7:    8,   // 1-run game at any point in inning 7+
+  diffTwoInning7:    4,   // 2-run game at any point in inning 7+
+  earlyBlowout:    -18,   // penalty: led by 5+ by inning 4, lead held
+  minFloor1Run:    20,    // floor: any 1-run final always scores ≥ 20
+  minFloor2Run:    10,    // floor: any 2-run final always scores ≥ 10
 } as const;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/**
- * Build cumulative away/home score after each completed inning from linescore.
- * Returns array indexed 0..maxInning where index = inning number (1-based → [i]).
- * Index 0 is unused (game start, both 0-0).
- */
 function buildCumulativeScores(innings: LinescoreData["innings"]): Array<{ away: number; home: number }> {
   const scores: Array<{ away: number; home: number }> = [{ away: 0, home: 0 }];
   let awayTotal = 0;
@@ -45,7 +41,6 @@ function buildCumulativeScores(innings: LinescoreData["innings"]): Array<{ away:
   return scores;
 }
 
-/** Returns the team leading at a given cumulative score (-1 away, 0 tied, 1 home) */
 function leadState(s: { away: number; home: number }): -1 | 0 | 1 {
   if (s.away > s.home) return -1;
   if (s.home > s.away) return 1;
@@ -58,7 +53,6 @@ export function computeGameFeel(
   linescore: LinescoreData | null,
   plays: Play[]
 ): GameFeelResult {
-  // If no linescore data (scheduled/live without data), return neutral
   if (!linescore || linescore.innings.length === 0) {
     return {
       tensionScore: 50,
@@ -86,6 +80,22 @@ export function computeGameFeel(
   const tiedAfter7 = !!afterInn7 && afterInn7.away === afterInn7.home && maxInning >= 7;
   if (tiedAfter7) score += WEIGHTS.tiedAfter7;
 
+  // ── Rule: tied at any point in inning 9+ (walk-off territory) ──
+  let tiedInNinth = false;
+  for (let i = 9; i <= maxInning; i++) {
+    const s = cumulative[i];
+    if (s && s.away === s.home) { tiedInNinth = true; break; }
+  }
+  // Also check from play-by-play: a tie score at any inning 9+ play
+  if (!tiedInNinth && plays.length > 0) {
+    for (const p of plays) {
+      if (p.about.inning >= 9 && p.result.awayScore === p.result.homeScore) {
+        tiedInNinth = true; break;
+      }
+    }
+  }
+  if (tiedInNinth) score += WEIGHTS.tiedInNinth;
+
   // ── Rule: lead changes after inning 5 ──
   let leadChangesAfter5 = 0;
   if (maxInning > 5) {
@@ -94,7 +104,6 @@ export function computeGameFeel(
       const cur = cumulative[i];
       if (!cur) break;
       const curLead = leadState(cur);
-      // A lead change requires moving from one side to the other (ties count as inflection)
       if (curLead !== 0 && curLead !== prevLead && prevLead !== 0) {
         leadChangesAfter5++;
       }
@@ -113,41 +122,30 @@ export function computeGameFeel(
     if (diff === 1) oneDiffLate = true;
     if (diff <= 2) twoDiffLate = true;
   }
-  if (oneDiffLate) score += WEIGHTS.diffOneInning7plus;
-  else if (twoDiffLate) score += WEIGHTS.diffTwoInning7plus;
+  if (oneDiffLate) score += WEIGHTS.diffOneInning7;
+  else if (twoDiffLate) score += WEIGHTS.diffTwoInning7;
 
   // ── Rule: tying / go-ahead run late (from play-by-play if available) ──
+  // Fix: only fire for go-ahead when the game was genuinely close at that point (diff ≤ 2)
   let tyingRunLate = false;
   let goAheadRunLate = false;
   if (plays.length > 0) {
     const latePlays = plays.filter((p) => p.about.inning >= 8);
     for (const p of latePlays) {
-      const awayLeads = p.result.awayScore > p.result.homeScore;
-      const homeLeads = p.result.homeScore > p.result.awayScore;
-      const tied = p.result.awayScore === p.result.homeScore;
-      const isTop = p.about.halfInning === "top"; // away batting
-
-      // Tying run on base: look at runner positions after this play
-      const runnerBases = (p.runners ?? [])
-        .map((r) => r.movement.end)
-        .filter(Boolean);
-      const anyRunnerOnBase = runnerBases.length > 0;
-
-      // Go-ahead run: batter is the potential go-ahead if they're at bat when
-      // the batting team is tied or 1 down
-      if (isTop && (tied || awayLeads) && anyRunnerOnBase) tyingRunLate = true;
-      if (!isTop && (tied || homeLeads) && anyRunnerOnBase) tyingRunLate = true;
-
-      // Simpler check: was there a lead change or tie in a late play?
-      if (p.about.isScoringPlay && p.about.inning >= 8) {
-        if (tied) tyingRunLate = true;
-        goAheadRunLate = true;
+      if (p.about.isScoringPlay) {
+        const diffNow = Math.abs(p.result.awayScore - p.result.homeScore);
+        if (p.result.awayScore === p.result.homeScore) {
+          tyingRunLate = true;  // game tied by this scoring play
+        }
+        if (diffNow <= 2) {
+          goAheadRunLate = true; // genuinely tight late scoring
+        }
       }
     }
   } else {
-    // Approximate from linescore: if 1-run game after inning 7, there was late pressure
+    // Approximate from linescore: 1-run game at inning 8+ implies late pressure
     if (oneDiffLate && maxInning >= 8) {
-      tyingRunLate = true;
+      tyingRunLate = false;    // can't confirm from linescore alone
       goAheadRunLate = true;
     }
   }
@@ -155,11 +153,9 @@ export function computeGameFeel(
   if (goAheadRunLate) score += WEIGHTS.goAheadRunLate;
 
   // ── Rule: early blowout penalty ──
-  // One team led by 5+ by inning 4 and that team's lead persisted
   let earlyBlowout = false;
   const afterInn4 = cumulative[Math.min(4, maxInning)];
   if (afterInn4 && Math.abs(afterInn4.away - afterInn4.home) >= 5 && maxInning >= 4) {
-    // Check if the lead direction was maintained to the end
     const earlyLeader = leadState(afterInn4);
     const finalLeader = leadState({ away: finalAway, home: finalHome });
     if (earlyLeader === finalLeader && earlyLeader !== 0) {
@@ -168,70 +164,120 @@ export function computeGameFeel(
     }
   }
 
+  // ── Floor: any close final score deserves a minimum tension floor ──
+  if (finalDiff <= 1) score = Math.max(score, WEIGHTS.minFloor1Run);
+  else if (finalDiff <= 2) score = Math.max(score, WEIGHTS.minFloor2Run);
+
   // ── Clamp to 0–100 ──
   score = Math.min(100, Math.max(0, score));
 
   // ── Primary label ──
   let primaryLabel: GameFeelLabel;
   if (score >= 75) primaryLabel = "Thriller";
-  else if (score >= 55) primaryLabel = "Tight Game";
-  else if (score >= 35) primaryLabel = "Competitive";
+  else if (score >= 46) primaryLabel = "Tight Game";
+  else if (score >= 30) primaryLabel = "Competitive";
   else if (score >= 15) primaryLabel = "Mostly Controlled";
   else primaryLabel = "Not Really a Contest";
 
   // ── Supporting flags ──
   const supportingFlags: GameFeelFlag[] = [];
 
-  // "Closer Than Final Score": final diff ≥ 3 but game was tense
-  if (finalDiff >= 3 && score >= 55) {
+  // "Closer Than Final Score": final diff ≥ 3 but game was genuinely tense
+  if (finalDiff >= 3 && score >= 46) {
     supportingFlags.push("Closer Than Final Score");
   }
 
-  // "Closer Score Than Game": tight final but one team controlled most of it
-  if (finalDiff <= 2 && score < 35 && earlyBlowout) {
+  // "Closer Score Than Game": tight final but one team controlled it throughout
+  if (finalDiff <= 2 && score < 32 && earlyBlowout) {
     supportingFlags.push("Closer Score Than Game");
   }
 
-  // "Late Pressure": tying/go-ahead run was in play in inning 8+
-  if (tyingRunLate || goAheadRunLate) {
+  // "Late Pressure": only when there was genuine competitive late-game action
+  if ((tyingRunLate || goAheadRunLate) && score >= 30) {
     supportingFlags.push("Late Pressure");
   }
 
-  // ── One-sentence summary ──
-  const summary = buildSummary(primaryLabel, supportingFlags, finalDiff, leadChangesAfter5, tiedAfter7);
+  // ── Summary ──
+  const summary = buildSummary({
+    label: primaryLabel,
+    flags: supportingFlags,
+    finalDiff,
+    leadChanges: leadChangesAfter5,
+    tiedAfter7,
+    tiedInNinth,
+    earlyBlowout,
+    maxInning,
+    goAheadRunLate,
+  });
 
   console.debug(`[GameFeel] tension=${score}, label="${primaryLabel}", flags=${supportingFlags.join("|")}`);
 
   return { tensionScore: Math.round(score), primaryLabel, supportingFlags, summary };
 }
 
-function buildSummary(
-  label: GameFeelLabel,
-  flags: GameFeelFlag[],
-  finalDiff: number,
-  leadChanges: number,
-  tiedLate: boolean
-): string {
+// ─── Summary builder (specific, not generic) ──────────────────────────────────
+
+interface SummaryInput {
+  label: GameFeelLabel;
+  flags: GameFeelFlag[];
+  finalDiff: number;
+  leadChanges: number;
+  tiedAfter7: boolean;
+  tiedInNinth: boolean;
+  earlyBlowout: boolean;
+  maxInning: number;
+  goAheadRunLate: boolean;
+}
+
+function buildSummary(d: SummaryInput): string {
+  const { label, flags, finalDiff, leadChanges, tiedAfter7, tiedInNinth, earlyBlowout, maxInning } = d;
+
   if (label === "Thriller") {
-    if (flags.includes("Late Pressure")) {
-      return "A nail-biter that came down to the final at-bats with the tying run in play.";
+    if (tiedInNinth) {
+      return `Tied in the ${maxInning > 9 ? maxInning + "th" : "9th"} — a walk-off finish decided this one in the final frame.`;
     }
-    return tiedLate
-      ? "A genuine thriller — the game was tied late and decided in the final innings."
-      : `Back and forth all night with ${leadChanges} lead change${leadChanges !== 1 ? "s" : ""} after the 5th.`;
+    if (tiedAfter7 && leadChanges > 0) {
+      return `Still tied after seven and flipped ${leadChanges} time${leadChanges !== 1 ? "s" : ""} in the stretch — as tight as it gets.`;
+    }
+    if (leadChanges >= 2) {
+      return `Lead changed ${leadChanges} times after the 5th — a genuine back-and-forth battle through the final out.`;
+    }
+    return "The tying run was in play deep into the game — a nail-biter settled in the closing innings.";
   }
+
   if (label === "Tight Game") {
-    return flags.includes("Closer Than Final Score")
-      ? `The final margin was ${finalDiff} runs but the game felt much closer than that.`
-      : "A tightly contested game that stayed within reach most of the way.";
+    if (tiedInNinth) {
+      return "Tied late and decided by a single run — neither side had a comfortable moment down the stretch.";
+    }
+    if (flags.includes("Closer Than Final Score")) {
+      return `The final margin of ${finalDiff} doesn't tell the full story — the game was within reach for most of the night.`;
+    }
+    if (tiedAfter7) {
+      return "Still tied entering the 8th, then settled in the final couple of innings.";
+    }
+    return `Stayed within one or two runs through the late innings — a tight game throughout.`;
   }
+
   if (label === "Competitive") {
-    return "A reasonably competitive game with moments of tension but no dramatic swings.";
+    if (leadChanges > 0) {
+      return `The lead swapped ${leadChanges} time${leadChanges !== 1 ? "s" : ""} after the 5th but ultimately one side pulled away without a last-inning scare.`;
+    }
+    return "A reasonably competitive game — no dramatic late swings, but both sides had their moments.";
   }
+
   if (label === "Mostly Controlled") {
-    return flags.includes("Closer Score Than Game")
-      ? "One team controlled the action even though the final score looked deceptively close."
-      : "One team kept firm control for much of the game.";
+    if (flags.includes("Closer Score Than Game")) {
+      return `One team had firm control for most of the game — the tight final margin is a bit misleading.`;
+    }
+    if (finalDiff <= 1) {
+      return `The 1-run margin looks tight but the winner kept the upper hand for most of the game.`;
+    }
+    return "One team maintained an edge throughout — the outcome was in little doubt past the early innings.";
   }
-  return "One team dominated from early on — not much drama to speak of.";
+
+  // "Not Really a Contest"
+  if (earlyBlowout) {
+    return "The lead built early and never looked in danger — a comfortable wire-to-wire win.";
+  }
+  return `A lopsided result — the ${finalDiff}-run margin reflects a game that was rarely competitive.`;
 }
