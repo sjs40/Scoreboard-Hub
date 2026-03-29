@@ -17,11 +17,13 @@ import type {
   TeamPitchingBreakdown,
   TeamAdvancedStats,
   TeamMissedOpportunities,
+  MissedOpportunity,
   PitchingTag,
   HitterInterpretation,
   PitcherInterpretation,
 } from "@/lib/deepDive";
 import type { GameBoxscore } from "@/types";
+import { VideoModal } from "@/components/VideoModal";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -296,7 +298,13 @@ function AdvancedStatsAccordion({
 
 // ─── 4. Missed Opportunity Log ────────────────────────────────────────────────
 
-function MissedOppTeamBlock({ data }: { data: TeamMissedOpportunities }) {
+function MissedOppTeamBlock({
+  data,
+  onWatch,
+}: {
+  data: TeamMissedOpportunities;
+  onWatch: (opp: MissedOpportunity) => void;
+}) {
   if (data.opportunities.length === 0) {
     return (
       <div>
@@ -318,7 +326,20 @@ function MissedOppTeamBlock({ data }: { data: TeamMissedOpportunities }) {
               <span className="text-[11px] font-medium text-gray-300">{opp.baseOutState}</span>
             </div>
             <p className="text-[11px] text-gray-500 mb-0.5">{opp.result}</p>
-            <p className="text-[10px] text-gray-600 italic leading-snug">{opp.shortWhyItMattered}</p>
+            <p className="text-[10px] text-gray-600 italic leading-snug mb-1.5">{opp.shortWhyItMattered}</p>
+            {opp.videoUrl && (
+              <button
+                onClick={() => onWatch(opp)}
+                className="flex items-center gap-1.5 text-[11px] font-semibold text-blue-400 active:opacity-70"
+              >
+                <span className="flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/15 border border-blue-500/25 shrink-0">
+                  <svg viewBox="0 0 10 12" className="w-2 h-2 ml-0.5" fill="currentColor">
+                    <path d="M0 0l10 6-10 6z" />
+                  </svg>
+                </span>
+                Watch Clip
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -333,6 +354,8 @@ function MissedOpportunityAccordion({
   away: TeamMissedOpportunities;
   home: TeamMissedOpportunities;
 }) {
+  const [activeClip, setActiveClip] = useState<MissedOpportunity | null>(null);
+
   const totalAway = away.opportunities.length;
   const totalHome = home.opportunities.length;
   const total     = totalAway + totalHome;
@@ -342,15 +365,25 @@ function MissedOpportunityAccordion({
   const preview = `${away.abbr} left ${totalAway} · ${home.abbr} left ${totalHome}`;
 
   return (
-    <AccordionCard title="Missed Opportunities" preview={preview}>
-      <div className="space-y-5">
-        <MissedOppTeamBlock data={away} />
-        {totalAway > 0 && totalHome > 0 && (
-          <div className="h-px bg-gray-700/30" />
-        )}
-        <MissedOppTeamBlock data={home} />
-      </div>
-    </AccordionCard>
+    <>
+      <AccordionCard title="Missed Opportunities" preview={preview}>
+        <div className="space-y-5">
+          <MissedOppTeamBlock data={away} onWatch={setActiveClip} />
+          {totalAway > 0 && totalHome > 0 && (
+            <div className="h-px bg-gray-700/30" />
+          )}
+          <MissedOppTeamBlock data={home} onWatch={setActiveClip} />
+        </div>
+      </AccordionCard>
+
+      {activeClip?.videoUrl && (
+        <VideoModal
+          url={activeClip.videoUrl}
+          title={activeClip.videoTitle ?? activeClip.result}
+          onClose={() => setActiveClip(null)}
+        />
+      )}
+    </>
   );
 }
 

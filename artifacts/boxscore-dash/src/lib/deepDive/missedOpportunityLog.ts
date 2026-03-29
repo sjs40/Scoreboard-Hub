@@ -111,6 +111,8 @@ export function computeTeamMissedOpportunities(
       runsScored:   0,
       shortWhyItMattered: buildWhyItMattered(bases, outs, inning),
       leverageScore: lvg,
+      batterId:     play.matchup.batter.id,
+      batterName:   play.matchup.batter.fullName,
     });
   }
 

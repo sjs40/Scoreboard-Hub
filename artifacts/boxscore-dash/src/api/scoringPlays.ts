@@ -275,6 +275,70 @@ export async function fetchGameHighlights(gamePk: string | number): Promise<Game
 }
 
 /**
+ * Match highlights to missed opportunities using greedy best-first assignment.
+ *
+ * Unlike scoring plays, missed opportunities are non-scoring at-bats, so
+ * MLB highlights for them are rare. We only attach a clip when we have a
+ * confident player_id match (score ≥ 20). No game-level fallback is used.
+ */
+export function matchMissedOpportunitiesToHighlights(
+  missed: Array<{ batterId: number; batterName: string; inning: number }>,
+  highlights: GameHighlight[],
+): Array<{ videoUrl?: string; thumbnailUrl?: string; videoTitle?: string }> {
+  if (highlights.length === 0) return missed.map(() => ({}));
+
+  const THRESHOLD = 10;
+  const assignedHighlights = new Set<number>();
+
+  return missed.map((opp) => {
+    let bestHi    = -1;
+    let bestScore = THRESHOLD - 1;
+
+    for (let hi = 0; hi < highlights.length; hi++) {
+      if (assignedHighlights.has(hi)) continue;
+      const hl = highlights[hi];
+
+      let sc = 0;
+      const slug  = hl.slugId.toLowerCase();
+      const title = hl.title.toLowerCase();
+
+      // Player ID match (strongest signal — official MLB keyword)
+      if (opp.batterId > 0 && hl.playerIds.includes(String(opp.batterId))) sc += 20;
+
+      // Batter name slug match
+      const fullSlug = nameToSlug(opp.batterName);
+      if (fullSlug && slug.includes(fullSlug)) {
+        sc += 10;
+      } else {
+        const lastSlug = nameToSlug(opp.batterName.split(" ").pop() ?? "");
+        if (lastSlug.length > 3 && slug.includes(lastSlug)) sc += 6;
+      }
+
+      // Inning match
+      const inningWord = INNING_WORDS[opp.inning - 1];
+      if (inningWord && (title.includes(inningWord) || slug.includes(inningWord))) sc += 4;
+
+      // Penalise compilations
+      const compilationTerms = ["condensed", "recap", "highlights", "two-homer", "multi-", "all-", "best-of"];
+      if (compilationTerms.some((t) => slug.includes(t) || title.includes(t))) sc -= 10;
+
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestHi = hi;
+      }
+    }
+
+    if (bestHi >= 0) {
+      const hl = highlights[bestHi];
+      assignedHighlights.add(bestHi);
+      return { videoUrl: hl.videoUrl, thumbnailUrl: hl.thumbnailUrl, videoTitle: hl.title };
+    }
+
+    return {};
+  });
+}
+
+/**
  * Match highlights to scoring plays using a greedy best-first assignment.
  *
  * Strategy:

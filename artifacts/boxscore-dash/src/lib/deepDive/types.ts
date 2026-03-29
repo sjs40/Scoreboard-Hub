@@ -127,6 +127,14 @@ export interface MissedOpportunity {
   shortWhyItMattered: string;
   /** Internal scoring — higher = more critical. Used for ranking. */
   leverageScore: number;
+  /** MLB player ID for the batter — used for highlight matching. */
+  batterId: number;
+  /** Full batter name — used for slug matching when player_id isn't available. */
+  batterName: string;
+  /** Matched video clip URL (set after highlight matching, optional). */
+  videoUrl?: string;
+  thumbnailUrl?: string;
+  videoTitle?: string;
 }
 
 export interface TeamMissedOpportunities {
