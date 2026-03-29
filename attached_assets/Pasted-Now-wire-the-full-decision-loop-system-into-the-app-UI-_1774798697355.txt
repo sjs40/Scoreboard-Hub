@@ -1,0 +1,114 @@
+Now wire the full decision-loop system into the app UI.
+
+Goal:
+Organize the app around these four behavior-loop modules:
+1. Daily Front Door
+2. Pregame Intelligence
+3. Live State Engine
+4. Outcome Review
+
+Important UX principles:
+- optimize for iPhone Safari
+- use progressive disclosure
+- make the app feel like a single coherent product loop
+- avoid overwhelming the user with too many cards at once
+- keep each module visually distinct and purpose-driven
+
+Implement the UI structure as follows:
+
+==================================================
+1) DAILY FRONT DOOR
+==================================================
+
+Create a strong home/front-door view with this order:
+- Tonight’s Board
+- Favorite Team Daily Brief
+- Watchlist Highlights
+- Model Scorecard
+- full upcoming game list below
+
+Tonight’s Board should be compact, ranked, and highly scannable.
+Favorite Team Daily Brief should be a standout card if a favorite team exists.
+Watchlist Highlights should surface only the most relevant matches.
+Model Scorecard should be compact and not overclaim confidence.
+
+==================================================
+2) PREGAME INTELLIGENCE
+==================================================
+
+On upcoming-game detail / expanded preview, structure this section as:
+
+- existing Game Preview Card
+- Pregame Thesis
+- Swing Points
+- Bullpen Availability Board
+- Starting Pitching Advantage
+- Bullpen Strength Differential
+- Lineup Fragility
+- Pressure Pockets
+- Pitcher Archetype Card
+- Arsenal Vulnerability
+- Key Matchup Spotlight
+
+Requirements:
+- keep the top visible area concise
+- use expandable/collapsible sections where needed
+- bullpen board should feel like a signature feature
+- use chips, compact cards, and one-line explanations
+
+==================================================
+3) LIVE STATE ENGINE
+==================================================
+
+On live games, add a dedicated live intelligence section with this order:
+
+- Live Script Tracker
+- Live Edge Movement
+- Leverage Alert
+- Bullpen State Tracker
+- Pressure Pocket Monitor
+- Pitcher Deterioration Watch
+- Next Inning Watchpoint
+
+Requirements:
+- this should feel like a compact live dashboard
+- leverage alert should stand out only when active
+- suppress inactive cards where appropriate
+- maintain clarity on small screens
+
+==================================================
+4) OUTCOME REVIEW
+==================================================
+
+On completed-game detail pages, add this section above or alongside the existing postgame interpretation stack:
+
+- Thesis Result
+- What Changed
+- Carryover Effects
+- Bullpen Tomorrow Impact
+
+Requirements:
+- this should complement the existing postgame overview, not duplicate it
+- use compact, readable cards
+- emphasize continuity into tomorrow
+
+==================================================
+5) SHARED UX RULES
+==================================================
+
+- use consistent visual language across all four modules
+- keep cards compact and high-signal
+- hide weak/empty outputs instead of rendering placeholders
+- use sticky mini-nav or in-page section jumps where useful
+- preserve the existing app style where possible
+- do not overload the page with giant tables
+
+==================================================
+6) FINAL CHECK
+==================================================
+
+After implementation:
+- summarize which screens/components were added or changed
+- explain how the four modules map onto the app
+- confirm that the app still feels clean and mobile-friendly
+- note any sections that are conditionally hidden when signal is weak

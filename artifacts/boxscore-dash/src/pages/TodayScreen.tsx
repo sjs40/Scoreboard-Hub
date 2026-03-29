@@ -3,6 +3,7 @@ import { GameCard } from "@/components/GameCard";
 import { SignalsPanel } from "@/components/SignalsPanel";
 import { PlayerSpotlight } from "@/components/PlayerSpotlight";
 import { PreviewCard, PreviewCardSkeleton } from "@/components/preview/PreviewCard";
+import { DailyFrontDoorSection } from "@/components/frontDoor/DailyFrontDoorSection";
 import { useGames } from "@/hooks/useGames";
 import { useYesterdayGames } from "@/hooks/useYesterdayGames";
 import { useSpotlight } from "@/hooks/useSpotlight";
@@ -146,12 +147,14 @@ export function TodayScreen({ favorites, onSelectGame }: TodayScreenProps) {
     yesterdayGames
   );
 
-  const todayRef    = useRef<HTMLDivElement>(null);
-  const previewRef  = useRef<HTMLDivElement>(null);
-  const signalsRef  = useRef<HTMLDivElement>(null);
-  const yesterdayRef = useRef<HTMLDivElement>(null);
+  const intelRef      = useRef<HTMLDivElement>(null);
+  const todayRef      = useRef<HTMLDivElement>(null);
+  const previewRef    = useRef<HTMLDivElement>(null);
+  const signalsRef    = useRef<HTMLDivElement>(null);
+  const yesterdayRef  = useRef<HTMLDivElement>(null);
 
-  const showPreviews = previewLoading || (previews && previews.length > 0);
+  const showPreviews    = previewLoading || (previews && previews.length > 0);
+  const hasFrontDoor    = !previewLoading && previews && previews.length > 0;
 
   const sorted = todayGames ? smartSortGames(todayGames, favorites) : undefined;
   const liveCount = sorted?.filter((g) => g.status === "live").length ?? 0;
@@ -203,10 +206,11 @@ export function TodayScreen({ favorites, onSelectGame }: TodayScreenProps) {
         <div className="flex px-4 py-2 gap-1">
           {(
             [
-              { label: "Games",    ref: todayRef    },
+              ...(hasFrontDoor ? [{ label: "Intel",     ref: intelRef    }] : []),
+              { label: "Games",     ref: todayRef    },
               ...(showPreviews ? [{ label: "Previews", ref: previewRef }] : []),
-              { label: "Signals",  ref: signalsRef  },
-              { label: "Yesterday",ref: yesterdayRef },
+              { label: "Signals",   ref: signalsRef  },
+              { label: "Yesterday", ref: yesterdayRef },
             ] as const
           ).map(({ label, ref }) => (
             <button
@@ -224,6 +228,16 @@ export function TodayScreen({ favorites, onSelectGame }: TodayScreenProps) {
           )}
         </div>
       </div>
+
+      {/* ── 0. Daily Front Door (Intel) ── */}
+      {hasFrontDoor && previews && (
+        <div ref={intelRef} className="pt-6 pb-2 scroll-mt-12">
+          <div className="px-4 mb-4">
+            <SectionLabel label="Intelligence" />
+          </div>
+          <DailyFrontDoorSection contexts={previews} favorites={favorites} />
+        </div>
+      )}
 
       {/* ── 1. Today Games ── */}
       <div ref={todayRef} className="px-4 pt-6 scroll-mt-12">
@@ -272,7 +286,7 @@ export function TodayScreen({ favorites, onSelectGame }: TodayScreenProps) {
         <SignalsPanel />
       </div>
 
-      {/* ── 3. Player Spotlight ── */}
+      {/* ── Player Spotlight ── */}
       <div className="px-4 pt-8">
         <SectionLabel label="Player Spotlight" />
         <PlayerSpotlight

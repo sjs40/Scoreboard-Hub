@@ -4,12 +4,19 @@ import { useGameInterpretation } from "@/hooks/useGameInterpretation";
 import { useGameOverview } from "@/hooks/useGameOverview";
 import { useScoringPlays } from "@/hooks/useScoringPlays";
 import { useDeepDive } from "@/hooks/useDeepDive";
+import { usePreviewContext } from "@/hooks/usePreviewContext";
+import { usePregameIntelligence } from "@/hooks/usePregameIntelligence";
+import { useLiveState } from "@/hooks/useLiveState";
+import { useOutcomeReview } from "@/hooks/useOutcomeReview";
 import { ScoringPlaysCard } from "@/components/ScoringPlaysCard";
 import { GameSummaryStripCard } from "@/components/overview/GameSummaryStripCard";
 import { WinProfileTagsCard } from "@/components/overview/WinProfileTagsCard";
 import { TeamComparisonCard } from "@/components/overview/TeamComparisonCard";
 import { GameControlPressureCard } from "@/components/overview/GameControlPressureCard";
 import { DeepDiveSection } from "@/components/deepDive/DeepDiveSection";
+import { PregameIntelSection } from "@/components/pregame/PregameIntelSection";
+import { LiveIntelSection } from "@/components/live/LiveIntelSection";
+import { OutcomeReviewSection } from "@/components/outcome/OutcomeReviewSection";
 import type { Game, BoxscorePlayer, LinescoreData } from "@/types";
 import type {
   GameInterpretation,
@@ -20,7 +27,7 @@ import type {
   SurprisingStat,
 } from "@/utils/gameInterpretation";
 
-type Section = "overview" | "explain" | "deep-dive" | "plays";
+type Section = "overview" | "explain" | "deep-dive" | "plays" | "intel";
 
 interface GameDetailScreenProps {
   game: Game;
@@ -85,7 +92,6 @@ const MATTER_TAG_COLORS: Record<string, string> = {
 // ─── Turning Point card ───────────────────────────────────────────────────────
 
 function TurningPointCard({ tp, game }: { tp: TurningPoint; game: Game }) {
-  // Resolve team name from half-inning
   const battingAbbr = tp.halfInning === "top" ? game.awayTeamAbbr : game.homeTeamAbbr;
   const halfLabel = tp.halfInning === "top" ? "Top" : "Bot";
   const inningLabel = `${halfLabel} ${tp.inning}${ordinal(tp.inning)}`;
@@ -349,7 +355,7 @@ function KeyStatsCard({ game, boxscore }: { game: Game; boxscore: ReturnType<typ
   );
 }
 
-// ─── Pitchers / Batters cards (unchanged logic) ───────────────────────────────
+// ─── Pitchers / Batters cards ─────────────────────────────────────────────────
 
 function PitcherRow({ pitcher }: { pitcher: BoxscorePlayer }) {
   const pt = pitcher.pitching;
@@ -468,11 +474,23 @@ function DetailSkeleton() {
   );
 }
 
+// ─── Intel not-available note ─────────────────────────────────────────────────
+
+function IntelUnavailable({ reason }: { reason: string }) {
+  return (
+    <div className="py-10 text-center">
+      <p className="text-gray-600 text-sm mb-1">Intelligence unavailable</p>
+      <p className="text-gray-700 text-xs">{reason}</p>
+    </div>
+  );
+}
+
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
   const [activeSection, setActiveSection] = useState<Section>("overview");
 
+  // ── Core data ──────────────────────────────────────────────────────────────
   const { data: boxscore, isLoading, isError } = useBoxscore(game.id);
   const { data: interp, isLoading: interpLoading } = useGameInterpretation(boxscore);
   const overview = useGameOverview(boxscore, interp?.gameFeel.primaryLabel);
@@ -481,18 +499,29 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
   const isFinalOrLive = game.status === "final" || game.status === "live";
   const { data: scoringPlaysData } = useScoringPlays(game.id, isFinalOrLive);
 
+  // ── Decision loop ──────────────────────────────────────────────────────────
+  const gamePk   = parseInt(game.id, 10);
+  const ctx      = usePreviewContext(gamePk);
+  const pregame  = usePregameIntelligence(ctx);
+  const liveState   = useLiveState(boxscore, ctx, pregame);
+  const outcomeReview = useOutcomeReview(boxscore, ctx, pregame);
+
+  // ── Derived display flags ──────────────────────────────────────────────────
   const awayScore = boxscore?.linescore?.away.runs ?? game.awayScore;
   const homeScore = boxscore?.linescore?.home.runs ?? game.homeScore;
   const hasScore  = awayScore !== undefined && homeScore !== undefined;
+  const hasPlays  = (scoringPlaysData?.plays.length ?? 0) > 0;
 
-  const hasPlays = (scoringPlaysData?.plays.length ?? 0) > 0;
+  // Show Intel tab on live games if we have live state, or on scheduled if pregame is available
+  const showIntelTab = game.status === "live" && !!liveState;
 
-  // Tab definitions — Plays is only shown once we know there are plays
+  // Tab definitions
   const TABS: { id: Section; label: string }[] = [
     { id: "overview",  label: "Overview"  },
     { id: "explain",   label: "Explain"   },
     { id: "deep-dive", label: "Deep Dive" },
-    ...(hasPlays ? [{ id: "plays" as Section, label: "Plays" }] : []),
+    ...(hasPlays      ? [{ id: "plays"    as Section, label: "Plays"    }] : []),
+    ...(showIntelTab  ? [{ id: "intel"    as Section, label: "Intel"    }] : []),
   ];
 
   return (
@@ -520,6 +549,7 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
           <div className="flex bg-gray-950/95 backdrop-blur-sm border-b border-gray-800/50">
             {TABS.map((tab) => {
               const active = activeSection === tab.id;
+              const isIntel = tab.id === "intel";
               return (
                 <button
                   key={tab.id}
@@ -529,8 +559,11 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                   }`}
                 >
                   {tab.label}
+                  {isIntel && !active && (
+                    <span className="absolute top-1.5 right-2 w-1 h-1 rounded-full bg-green-400" />
+                  )}
                   {active && (
-                    <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full bg-blue-500" />
+                    <span className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-full ${isIntel ? "bg-green-400" : "bg-blue-500"}`} />
                   )}
                 </button>
               );
@@ -577,7 +610,7 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
         </div>
       )}
 
-      {/* ── Section content (only once boxscore available) ── */}
+      {/* ── Section content (final/live only) ── */}
       {boxscore && isFinalOrLive && (
         <>
 
@@ -588,7 +621,7 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
               {/* Interpretation skeleton while loading */}
               {interpLoading && !interp && <InterpretationSkeleton />}
 
-              {/* A. Game Summary Strip — absorbs feel flags + tension bar */}
+              {/* A. Game Summary Strip */}
               {overview && (
                 <GameSummaryStripCard
                   strip={overview.gameSummaryStrip}
@@ -596,29 +629,36 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 />
               )}
 
-              {/* B. Win Profile — how the winner won */}
+              {/* B. Win Profile */}
               {overview && overview.winProfileTags.winnerTags.length > 0 && (
                 <WinProfileTagsCard result={overview.winProfileTags} />
               )}
 
               {interp && (
                 <>
-                  {/* C. Why This Game Mattered */}
                   {interp.whyItMattered && (
                     <WhyItMatteredCard why={interp.whyItMattered} />
                   )}
-
-                  {/* D. Stat of the Game */}
                   {interp.mostSurprisingStat && (
                     <SurprisingStatCard stat={interp.mostSurprisingStat} />
                   )}
                 </>
               )}
 
-              {/* E. By the Numbers (4-row comparison) */}
+              {/* C. By the Numbers */}
               {overview && (
                 <TeamComparisonCard comparison={overview.teamComparison} />
               )}
+
+              {/* D. Decision Loop — Outcome Review (final games only) */}
+              {game.status === "final" && outcomeReview && (
+                <OutcomeReviewSection
+                  review={outcomeReview}
+                  homeAbbr={game.homeTeamAbbr}
+                  awayAbbr={game.awayTeamAbbr}
+                />
+              )}
+
             </div>
           )}
 
@@ -648,8 +688,6 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
           {/* ── DEEP DIVE ───────────────────────────────────────── */}
           {activeSection === "deep-dive" && (
             <div className="px-4 pb-8 space-y-3">
-
-              {/* Analytics accordions — loading skeleton */}
               {deepDiveLoading && !deepDive && (
                 <div className="space-y-2.5 animate-pulse">
                   {[1, 2, 3].map((i) => (
@@ -658,7 +696,6 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 </div>
               )}
 
-              {/* Analytics accordions */}
               {deepDive && (
                 <DeepDiveSection
                   deepDive={deepDive}
@@ -668,14 +705,10 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 />
               )}
 
-              {/* ── Box score reference (below accordions) ── */}
-
-              {/* Game Control — analytics concept, belongs here not in Overview */}
               {overview && (
                 <GameControlPressureCard overview={overview} />
               )}
 
-              {/* Line Score */}
               {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
                 <div className="rounded-2xl border border-gray-700/40 bg-gray-900 overflow-hidden">
                   <div className="px-4 py-3 border-b border-gray-700/40">
@@ -691,7 +724,6 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 </div>
               )}
 
-              {/* Hitting — top batters for reference */}
               {(boxscore.away.batters.length > 0 || boxscore.home.batters.length > 0) && (
                 <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
                   <div className="px-4 py-3 border-b border-gray-700/40">
@@ -721,13 +753,47 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
             </div>
           )}
 
+          {/* ── INTEL (Live State Engine) ────────────────────────── */}
+          {activeSection === "intel" && (
+            <div className="px-4 pb-8 space-y-3 pt-4">
+              {liveState ? (
+                <LiveIntelSection
+                  state={liveState}
+                  homeAbbr={game.homeTeamAbbr}
+                  awayAbbr={game.awayTeamAbbr}
+                />
+              ) : (
+                <IntelUnavailable reason="Preview was not loaded for this game in this session." />
+              )}
+            </div>
+          )}
+
         </>
       )}
 
-      {/* Scheduled game — show minimal content below score hero */}
-      {boxscore && !isFinalOrLive && (
+      {/* ── Scheduled game view ── */}
+      {!isFinalOrLive && (
         <div className="px-4 pb-8 space-y-3">
-          {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
+          {/* Pregame Intelligence — when context is cached */}
+          {pregame && (
+            <div className="pt-2 space-y-3">
+              {/* Section label */}
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-[9px] font-bold text-gray-600 uppercase tracking-widest">
+                  Pregame Intelligence
+                </span>
+                <div className="flex-1 h-px bg-gray-800/80" />
+              </div>
+              <PregameIntelSection
+                intel={pregame}
+                homeAbbr={game.homeTeamAbbr}
+                awayAbbr={game.awayTeamAbbr}
+              />
+            </div>
+          )}
+
+          {/* Fallback: linescore if available (rare for scheduled games) */}
+          {!isLoading && boxscore && boxscore.linescore && boxscore.linescore.innings.length > 0 && (
             <div className="rounded-2xl border border-gray-700/40 bg-gray-900 overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-700/40">
                 <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Line Score</h3>
@@ -741,8 +807,17 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
               </div>
             </div>
           )}
+
+          {/* If no intel and no linescore: minimal placeholder */}
+          {!pregame && !isLoading && !(boxscore?.linescore?.innings.length) && (
+            <div className="py-10 text-center">
+              <p className="text-gray-600 text-sm mb-1">No preview data available</p>
+              <p className="text-gray-700 text-xs">Game hasn't started yet. Check back closer to first pitch.</p>
+            </div>
+          )}
         </div>
       )}
+
     </div>
   );
 }
