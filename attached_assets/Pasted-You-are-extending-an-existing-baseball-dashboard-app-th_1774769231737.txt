@@ -1,0 +1,169 @@
+You are extending an existing baseball dashboard app that already has:
+- a strong pregame preview system
+- live and postgame detail systems
+- a mobile-first UI
+- real MLB-based data integrations already in the app
+
+Goal:
+Create the shared model layer for a full “decision loop” product system that connects:
+- Daily Front Door
+- Pregame Intelligence
+- Live State Engine
+- Outcome Review
+
+Important constraints:
+- Keep logic modular and separate from UI
+- Use clear TypeScript types
+- Prefer rule-based, explainable outputs
+- Reuse existing preview/game model outputs where possible
+- Make all thresholds configurable
+- Do not rewrite unrelated parts of the app
+- Build the shared logic first, then we will wire the UI in later prompts
+
+Create a dedicated decision-loop lib/model structure and implement typed outputs for the following:
+
+1) PREGAME THESIS
+Create:
+type PregameThesis = {
+  coreThesis: string;
+  whatBreaksIt: string;
+  whatToWatchEarly: string;
+  confidence: "high" | "medium" | "low";
+  driverTags: string[];
+};
+
+Generate this from existing preview outputs such as:
+- edge indicator
+- predicted game script
+- starter advantage
+- bullpen differential
+- key matchup spotlight
+- lineup fragility
+- pressure pockets
+- pitcher archetype / vulnerability
+
+2) THESIS TRACKING / THESIS RESULT
+Create:
+type ThesisTrackingState = {
+  status: "on_track" | "under_pressure" | "broken";
+  explanation: string;
+  triggers: string[];
+};
+
+type ThesisResult = {
+  result: "right" | "partly_right" | "wrong";
+  explanation: string;
+  brokenBy?: string[];
+};
+
+3) BULLPEN MODEL TYPES
+Create:
+type BullpenRelieverStatus = {
+  pitcherId?: number;
+  pitcherName: string;
+  role: "closer" | "setup" | "middle" | "bulk";
+  availability: "available" | "limited" | "unlikely";
+  freshnessScore: number;
+  usageNotes: string[];
+};
+
+type BullpenBoard = {
+  teamId: number;
+  teamName: string;
+  overallStatus: "stable" | "thin" | "overworked" | "fragile";
+  dangerMeter: number;
+  leverageLadder: BullpenRelieverStatus[];
+  summary: string;
+};
+
+4) LINEUP / PRESSURE TYPES
+Create:
+type LineupFragility = {
+  label: "top_heavy" | "deep" | "power_dependent" | "contact_light" | "split_reliant";
+  explanation: string;
+  concentrationScore: number;
+};
+
+type PressurePocket = {
+  inningWindow: string;
+  explanation: string;
+  confidence: "high" | "medium" | "low";
+};
+
+5) PITCHER SHAPE TYPES
+Create:
+type PitcherArchetype = {
+  label: "bat_misser" | "weak_contact" | "command_technician" | "ground_ball_stabilizer" | "fly_ball_risk";
+  explanation: string;
+};
+
+type ArsenalVulnerability = {
+  title: string;
+  explanation: string;
+  confidence: "high" | "medium" | "low";
+};
+
+type DeteriorationWatch = {
+  status: "stable" | "slipping" | "danger" | "pull_soon";
+  triggers: string[];
+  explanation: string;
+};
+
+6) DAILY FRONT DOOR TYPES
+Create:
+type TonightsBoardItem = {
+  gamePk: number;
+  category:
+    | "best_game"
+    | "best_pitching_duel"
+    | "strongest_lean"
+    | "most_fragile_favorite"
+    | "biggest_bullpen_risk"
+    | "most_volatile";
+  title: string;
+  explanation: string;
+};
+
+type FavoriteTeamDailyBrief = {
+  teamId: number;
+  opponent: string;
+  thesis: string;
+  biggestRisk: string;
+  bullpenStatus: string;
+  keyMatchup: string;
+  confidence: "high" | "medium" | "low";
+};
+
+type WatchlistItem = {
+  type: "team" | "game_type" | "pitcher" | "bullpen_spot";
+  label: string;
+  reason: string;
+};
+
+type ModelScorecard = {
+  recentCalls: {
+    gamePk: number;
+    leanTeam: string;
+    result: "nailed" | "mixed" | "missed";
+  }[];
+  summary: string;
+};
+
+7) AGGREGATION SHELLS
+Create top-level aggregator shells/functions for:
+- buildDailyFrontDoor(...)
+- buildPregameIntelligence(...)
+- buildLiveState(...)
+- buildOutcomeReview(...)
+
+At this stage, these can be partial implementations or stubs, but they should have clean signatures and typed outputs.
+
+8) CODE QUALITY
+- organize this into clear lib folders
+- add comments where model relationships are non-obvious
+- prepare this structure so later prompts can fill in the actual calculations
+
+After implementation:
+- summarize the files/types/aggregators added
+- show the folder structure
+- confirm that the architecture is ready for the next implementation steps
