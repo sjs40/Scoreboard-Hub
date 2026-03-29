@@ -478,18 +478,17 @@ function PlayerDeepDiveAccordion({
   const players = [awayHitter, homeHitter, awayStarter, homeStarter].filter(Boolean);
   if (players.length === 0) return null;
 
-  // Build preview from best hitter + best starter
-  const hitterPreview = awayHitter
-    ? `${awayHitter.name.split(" ").pop()} ${awayHitter.line}`
-    : homeHitter
-    ? `${homeHitter.name.split(" ").pop()} ${homeHitter.line}`
+  // Build preview — short enough to not truncate on mobile
+  // Hitter: "Smith 2-4"   Pitcher: "Cole 7.0 IP"
+  const topHitter  = awayHitter ?? homeHitter;
+  const topPitcher = awayStarter ?? homeStarter;
+  const hShort     = topHitter
+    ? `${topHitter.name.split(" ").pop()} ${topHitter.line.split(",")[0]}`
     : null;
-  const pitcherPreview = awayStarter
-    ? `${awayStarter.name.split(" ").pop()} ${awayStarter.ip} IP ${awayStarter.er}ER`
-    : homeStarter
-    ? `${homeStarter.name.split(" ").pop()} ${homeStarter.ip} IP ${homeStarter.er}ER`
+  const pShort     = topPitcher
+    ? `${topPitcher.name.split(" ").pop()} ${topPitcher.ip} IP`
     : null;
-  const preview = [hitterPreview, pitcherPreview].filter(Boolean).join(" · ") || "Top performers";
+  const preview = [hShort, pShort].filter(Boolean).join(" · ") || "Top performers";
 
   return (
     <AccordionCard title="Player Deep Dive" preview={preview}>

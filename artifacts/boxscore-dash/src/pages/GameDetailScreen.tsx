@@ -14,7 +14,6 @@ import type { Game, BoxscorePlayer, LinescoreData } from "@/types";
 import type {
   GameInterpretation,
   ImpactPlayer,
-  GameFeelResult,
   TurningPoint,
   TeamPressureNote,
   WhyItMatteredResult,
@@ -52,20 +51,6 @@ function DetailCard({
 
 // ─── Color maps (easy to tune) ────────────────────────────────────────────────
 
-const FEEL_COLORS: Record<string, string> = {
-  "Thriller":              "text-orange-400",
-  "Tight Game":            "text-blue-400",
-  "Competitive":           "text-gray-300",
-  "Mostly Controlled":     "text-gray-500",
-  "Not Really a Contest":  "text-gray-600",
-};
-
-const FLAG_CHIP_COLORS: Record<string, string> = {
-  "Late Pressure":             "bg-red-500/15 text-red-400 border border-red-500/20",
-  "Closer Than Final Score":   "bg-purple-500/15 text-purple-400 border border-purple-500/20",
-  "Closer Score Than Game":    "bg-gray-600/25 text-gray-400 border border-gray-600/30",
-};
-
 const IMPACT_LABEL_COLORS: Record<string, string> = {
   "Big Night":        "bg-orange-500/20 text-orange-400 border border-orange-500/25",
   "Impact Bat":       "bg-blue-500/15 text-blue-400 border border-blue-500/20",
@@ -96,48 +81,6 @@ const MATTER_TAG_COLORS: Record<string, string> = {
   "Momentum Builder":  "bg-teal-500/15 text-teal-400 border border-teal-500/20",
 };
 
-// ─── Game Feel card ───────────────────────────────────────────────────────────
-
-function GameFeelCard({ feel }: { feel: GameFeelResult }) {
-  const labelColor = FEEL_COLORS[feel.primaryLabel] ?? "text-gray-300";
-  return (
-    <DetailCard title="Game Feel">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <span className={`text-xl font-black tracking-tight ${labelColor}`}>
-          {feel.primaryLabel}
-        </span>
-        <div className="flex items-center gap-1.5 flex-wrap justify-end">
-          {feel.supportingFlags.map((flag) => (
-            <span
-              key={flag}
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${FLAG_CHIP_COLORS[flag] ?? "bg-gray-700/50 text-gray-400"}`}
-            >
-              {flag}
-            </span>
-          ))}
-        </div>
-      </div>
-      <p className="text-xs text-gray-400 leading-relaxed">{feel.summary}</p>
-      {/* Tension meter */}
-      <div className="mt-3">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-[9px] text-gray-600 uppercase tracking-widest">Tension</span>
-          <span className="text-[10px] font-bold text-gray-500">{feel.tensionScore}/100</span>
-        </div>
-        <div className="h-1 rounded-full bg-gray-700/60 overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${
-              feel.tensionScore >= 75 ? "bg-orange-500" :
-              feel.tensionScore >= 55 ? "bg-blue-500" :
-              feel.tensionScore >= 35 ? "bg-gray-500" : "bg-gray-700"
-            }`}
-            style={{ width: `${feel.tensionScore}%` }}
-          />
-        </div>
-      </div>
-    </DetailCard>
-  );
-}
 
 // ─── Turning Point card ───────────────────────────────────────────────────────
 
@@ -181,7 +124,7 @@ function ordinal(n: number): string {
 function ImpactPlayerRow({ player }: { player: ImpactPlayer }) {
   const badgeColor = IMPACT_LABEL_COLORS[player.label] ?? "bg-gray-700/50 text-gray-400";
   return (
-    <div className="flex items-start gap-3 py-2.5 border-b border-gray-700/20 last:border-0">
+    <div className="flex items-center gap-3 py-2.5 border-b border-gray-700/20 last:border-0">
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-2 mb-0.5">
           <span className="text-[13px] font-semibold text-white truncate">{player.playerName}</span>
@@ -189,14 +132,9 @@ function ImpactPlayerRow({ player }: { player: ImpactPlayer }) {
         </div>
         <p className="text-[11px] text-gray-500 font-mono tabular-nums">{player.compactStatLine}</p>
       </div>
-      <div className="shrink-0 flex flex-col items-end gap-1">
-        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${badgeColor}`}>
-          {player.label}
-        </span>
-        <span className="text-[9px] text-gray-700 tabular-nums">
-          {player.impactScore > 0 ? "+" : ""}{player.impactScore}
-        </span>
-      </div>
+      <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full ${badgeColor}`}>
+        {player.label}
+      </span>
     </div>
   );
 }
@@ -206,7 +144,7 @@ function ImpactPlayersCard({ interp }: { interp: GameInterpretation }) {
   if (topPerformers.length === 0 && toughNights.length === 0) return null;
 
   return (
-    <DetailCard title="Impact Players">
+    <DetailCard title="Key Performers">
       {topPerformers.length > 0 && (
         <div className="mb-3">
           <p className="text-[9px] font-bold text-gray-600 uppercase tracking-widest mb-1">
@@ -235,26 +173,16 @@ function ImpactPlayersCard({ interp }: { interp: GameInterpretation }) {
 
 function PressureTeamRow({ note }: { note: TeamPressureNote }) {
   const chip = PRESSURE_COLORS[note.noteLabel] ?? "bg-gray-700/50 text-gray-400";
-  const stats = note.supportingStats;
-  const rispStr = stats.rispAB > 0 ? `${stats.rispHits}-for-${stats.rispAB} RISP` : null;
 
   return (
     <div className="py-3 border-b border-gray-700/20 last:border-0">
-      <div className="flex items-start gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="text-[13px] font-bold text-white">{note.teamAbbr}</span>
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${chip}`}>
-              {note.noteLabel}
-            </span>
-          </div>
-          <p className="text-xs text-gray-400 leading-relaxed mb-1.5">{note.shortExplanation}</p>
-          <div className="flex items-center gap-3 text-[10px] text-gray-600">
-            <span>{stats.lob} LOB</span>
-            {rispStr && <span>{rispStr}</span>}
-          </div>
-        </div>
+      <div className="flex items-center gap-2 mb-1.5">
+        <span className="text-[13px] font-bold text-white">{note.teamAbbr}</span>
+        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${chip}`}>
+          {note.noteLabel}
+        </span>
       </div>
+      <p className="text-xs text-gray-400 leading-relaxed">{note.shortExplanation}</p>
     </div>
   );
 }
@@ -288,7 +216,7 @@ function WhyItMatteredCard({ why }: { why: WhyItMatteredResult }) {
 
 function SurprisingStatCard({ stat }: { stat: SurprisingStat }) {
   return (
-    <DetailCard title="Most Surprising Stat">
+    <DetailCard title="Stat of the Game">
       <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">
         {stat.title}
       </p>
@@ -660,41 +588,36 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
               {/* Interpretation skeleton while loading */}
               {interpLoading && !interp && <InterpretationSkeleton />}
 
-              {/* A. Game Summary Strip */}
+              {/* A. Game Summary Strip — absorbs feel flags + tension bar */}
               {overview && (
-                <GameSummaryStripCard strip={overview.gameSummaryStrip} />
+                <GameSummaryStripCard
+                  strip={overview.gameSummaryStrip}
+                  feel={interp?.gameFeel}
+                />
+              )}
+
+              {/* B. Win Profile — how the winner won */}
+              {overview && overview.winProfileTags.winnerTags.length > 0 && (
+                <WinProfileTagsCard result={overview.winProfileTags} />
               )}
 
               {interp && (
                 <>
-                  {/* B. Game Feel */}
-                  <GameFeelCard feel={interp.gameFeel} />
-
-                  {/* C. Why This Game Mattered — hide if null or weak */}
+                  {/* C. Why This Game Mattered */}
                   {interp.whyItMattered && (
                     <WhyItMatteredCard why={interp.whyItMattered} />
                   )}
 
-                  {/* D. Most Surprising Stat */}
+                  {/* D. Stat of the Game */}
                   {interp.mostSurprisingStat && (
                     <SurprisingStatCard stat={interp.mostSurprisingStat} />
                   )}
                 </>
               )}
 
-              {/* E. Win Profile Tags */}
-              {overview && overview.winProfileTags.winnerTags.length > 0 && (
-                <WinProfileTagsCard result={overview.winProfileTags} />
-              )}
-
-              {/* F. Team Comparison */}
+              {/* E. By the Numbers (4-row comparison) */}
               {overview && (
                 <TeamComparisonCard comparison={overview.teamComparison} />
-              )}
-
-              {/* G. Game Control + Pressure vs Conversion */}
-              {overview && (
-                <GameControlPressureCard overview={overview} />
               )}
             </div>
           )}
@@ -735,7 +658,7 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 </div>
               )}
 
-              {/* Analytics accordions — live data */}
+              {/* Analytics accordions */}
               {deepDive && (
                 <DeepDiveSection
                   deepDive={deepDive}
@@ -745,7 +668,12 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 />
               )}
 
-              {/* ── Raw stats below the accordion analytics ── */}
+              {/* ── Box score reference (below accordions) ── */}
+
+              {/* Game Control — analytics concept, belongs here not in Overview */}
+              {overview && (
+                <GameControlPressureCard overview={overview} />
+              )}
 
               {/* Line Score */}
               {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
@@ -763,31 +691,11 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 </div>
               )}
 
-              {/* Key Stats */}
-              <KeyStatsCard game={game} boxscore={boxscore} />
-
-              {/* Pitching */}
-              {(boxscore.away.pitchers.length > 0 || boxscore.home.pitchers.length > 0) && (
-                <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-gray-700/40">
-                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Pitching</h3>
-                  </div>
-                  <div className="px-4 py-2 space-y-4">
-                    {boxscore.away.pitchers.length > 0 && (
-                      <PitchersCard pitchers={boxscore.away.pitchers} label={game.awayTeamAbbr} />
-                    )}
-                    {boxscore.home.pitchers.length > 0 && (
-                      <PitchersCard pitchers={boxscore.home.pitchers} label={game.homeTeamAbbr} />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Hitting */}
+              {/* Hitting — top batters for reference */}
               {(boxscore.away.batters.length > 0 || boxscore.home.batters.length > 0) && (
                 <div className="rounded-2xl border border-gray-700/40 bg-gray-800/70 overflow-hidden">
                   <div className="px-4 py-3 border-b border-gray-700/40">
-                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Hitting</h3>
+                    <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Batting</h3>
                   </div>
                   <div className="px-4 py-2 space-y-4">
                     {boxscore.away.batters.length > 0 && (
