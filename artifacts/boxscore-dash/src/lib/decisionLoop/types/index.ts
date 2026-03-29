@@ -59,4 +59,9 @@ export type {
   OutcomeReview,
   KeyGameEvent,
   PressurePocketResult,
+  WhatChanged,
+  CarryoverEffect,
+  CarryoverType,
+  BullpenTomorrowImpact,
+  BullpenTomorrowImpactLabel,
 } from "./outcomeReview";

@@ -1,0 +1,80 @@
+Continue from the existing decision-loop model structure. Do not rewrite unrelated app code.
+
+Goal:
+Implement the Outcome Review module so the app closes the loop after the game and creates continuity into the next day.
+
+Important constraints:
+- reuse the existing postgame interpretation features already in the app
+- focus on “was the thesis right and what changes tomorrow?”
+- keep outputs concise, useful, and not repetitive
+
+Implement the following:
+
+1) THESIS RESULT
+Compare the pregame thesis to the actual game result and interpretation outputs.
+
+Return:
+- result: right / partly_right / wrong
+- concise explanation
+- what part of the thesis held
+- what part failed
+
+2) WHAT CHANGED
+Generate a compact summary of what most altered the game from the original pregame view.
+
+Examples:
+- starter edge disappeared after command loss
+- bullpen script flipped after leverage usage
+- lineup fragility never mattered because traffic converted early
+- expected low-scoring script broke in the 2nd inning
+
+Return 1 to 3 concise change bullets.
+
+3) CARRYOVER EFFECTS FOR NEXT GAME
+Generate small carryover notes if supported by the game:
+
+Examples:
+- bullpen stress carries into tomorrow
+- closer likely limited next game
+- lineup got through top leverage arms
+- starter covered innings and preserved bullpen
+
+Return a compact list of carryover notes.
+
+4) BULLPEN TOMORROW IMPACT
+Specifically summarize tomorrow-facing bullpen consequences:
+- low impact
+- moderate impact
+- high impact
+
+Support it with:
+- leverage relievers used
+- pitch counts
+- consecutive-day usage
+- closer/setup availability tomorrow
+
+Return:
+- label
+- concise explanation
+- affected relievers if useful
+
+5) AGGREGATION
+Fully implement:
+- buildOutcomeReview(...)
+
+6) DEBUG / VALIDATION
+For at least 3 completed games, log:
+- thesis result
+- what changed
+- carryover effects
+- bullpen tomorrow impact
+
+7) CODE QUALITY
+- avoid duplicating what already exists in postgame explain/overview
+- keep this focused on loop closure and tomorrow relevance
+- suppress weak outputs
+
+After implementation:
+- summarize files added/changed
+- show sample outputs
+- note where missing reliever-usage detail limited precision

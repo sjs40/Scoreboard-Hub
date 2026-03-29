@@ -19,11 +19,22 @@ export { buildSwingPoints }              from "./builders/buildSwingPoints";
 export { buildBullpenBoardFromAggregate } from "./builders/buildBullpenBoard";
 export { buildLineupFragilityFromProfile } from "./builders/buildLineupFragility";
 export { buildLiveState, buildLiveGameRaw } from "./builders/buildLiveState";
-export { buildOutcomeReview }              from "./builders/buildOutcomeReview";
+export { buildOutcomeReview, buildFinalGameRaw } from "./builders/buildOutcomeReview";
 
 // ─── Raw input types ───────────────────────────────────────────────────────
 export type { LiveGameRaw }  from "./builders/buildLiveState";
 export type { FinalGameRaw } from "./builders/buildOutcomeReview";
+
+// ─── Outcome review utilities ──────────────────────────────────────────────
+export {
+  evaluateThesisResult,
+  buildWhatChanged,
+  evaluatePressurePockets,
+  buildKeyEvents,
+  buildCarryoverEffects,
+  buildBullpenTomorrowImpact,
+  buildModelLesson,
+} from "./builders/outcomeReviewUtils";
 
 // ─── Live state utilities ──────────────────────────────────────────────────
 export {

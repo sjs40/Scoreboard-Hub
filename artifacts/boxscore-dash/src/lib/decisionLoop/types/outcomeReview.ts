@@ -2,52 +2,104 @@
  * Outcome review types.
  *
  * OutcomeReview is the post-game output of buildOutcomeReview() — a structured
- * debrief that evaluates the pregame thesis against what actually happened.
+ * debrief that evaluates the pregame thesis against what actually happened and
+ * surfaces what it means for tomorrow.
  *
- * The review powers the "Model Scorecard" feature and closes the decision loop
- * by creating a feedback signal for future model calibration.
+ * IMPORTANT: OutcomeReview is strictly additive to the existing interpretation
+ * layer (GameInterpretation, GameSummaryStrip, GameOverview).  It does NOT
+ * duplicate gameFeel, impactPlayers, teamPressure, or turningPoint.
+ * Its job is loop closure: "was the thesis right and what changes tomorrow?"
  *
- * Populated by the Outcome Review Engine (future prompt).  Types are defined
- * now so the scorecard UI and historical store can be written ahead of time.
+ * Stored in the history layer and surfaced in the ModelScorecard.
  */
 
 import type { ThesisResult } from "./pregame";
 
-// ─── Key game events (populated from play-by-play) ───────────────────────
+// ─── Pressure pocket evaluation ───────────────────────────────────────────
+
+export interface PressurePocketResult {
+  inningWindow: string;
+  /**
+   *  fired:  a significant event occurred in this window (validates the prediction)
+   *  quiet:  nothing significant — pocket did not materialize
+   */
+  outcome: "fired" | "quiet";
+  description: string;
+}
+
+// ─── Key game events ──────────────────────────────────────────────────────
 
 export interface KeyGameEvent {
   inning: number;
   isTopInning: boolean;
-
   /**
-   * Category of event — used to filter for thesis-relevant moments:
-   *  - scoring_play:  run(s) scored
-   *  - pitching_change:  starter removed
-   *  - momentum_shift:  3+ run swing in a single inning
-   *  - pressure_pocket_hit:  event occurred during a predicted pressure pocket
+   *  scoring_play:        run(s) scored
+   *  pitching_change:     starter removed
+   *  momentum_shift:      3+ run swing in a single inning
+   *  pressure_pocket_hit: event occurred during a predicted pressure pocket
    */
   category:
     | "scoring_play"
     | "pitching_change"
     | "momentum_shift"
     | "pressure_pocket_hit";
-
   description: string;
 }
 
-// ─── Pressure pocket evaluation ───────────────────────────────────────────
+// ─── What changed ─────────────────────────────────────────────────────────
 
-export interface PressurePocketResult {
-  inningWindow: string;
+/**
+ * Compact summary of what most diverged from the pregame view.
+ * 1–3 bullets — suppressed if nothing meaningful diverged.
+ */
+export interface WhatChanged {
+  bullets: string[];
+}
 
+// ─── Carryover effects ────────────────────────────────────────────────────
+
+/**
+ * Per-game carryover notes relevant to tomorrow.
+ * Each note is typed so the UI can apply appropriate iconography.
+ *
+ *  bullpen_stress:   bullpen was stretched — capacity reduced tomorrow
+ *  closer_limited:   closer or setup arm likely unavailable tomorrow
+ *  starter_coverage: starter covered deep innings — bullpen preserved for tomorrow
+ *  bullpen_fresh:    bullpen barely used — full availability carries into tomorrow
+ *  lineup_note:      lineup-level observation with tomorrow relevance (rare)
+ */
+export type CarryoverType =
+  | "bullpen_stress"
+  | "closer_limited"
+  | "starter_coverage"
+  | "bullpen_fresh"
+  | "lineup_note";
+
+export interface CarryoverEffect {
+  type: CarryoverType;
+  /** Which team this carryover applies to ("home" | "away") */
+  side: "home" | "away";
+  note: string;
+}
+
+// ─── Bullpen tomorrow impact ──────────────────────────────────────────────
+
+/**
+ *  low:      0–1 relievers used or < 1.5 relief IP — fresh for tomorrow
+ *  moderate: 2 relievers used or 1.5–2.5 relief IP — some capacity reduction
+ *  high:     3+ relievers or > 2.5 relief IP — notable tomorrow impact
+ */
+export type BullpenTomorrowImpactLabel = "low" | "moderate" | "high";
+
+export interface BullpenTomorrowImpact {
+  label: BullpenTomorrowImpactLabel;
+  /** One-sentence explanation of tomorrow's bullpen situation */
+  explanation: string;
   /**
-   * Whether a significant event occurred during this predicted window:
-   *  - fired:       a key event happened in this window (validates the prediction)
-   *  - quiet:       nothing significant — pocket did not materialize
+   * Relievers who may be limited tomorrow.
+   * Empty when per-reliever detail is unavailable.
    */
-  outcome: "fired" | "quiet";
-
-  description: string;
+  affectedRelievers: string[];
 }
 
 // ─── Full outcome review bundle ───────────────────────────────────────────
@@ -55,42 +107,59 @@ export interface PressurePocketResult {
 /**
  * Complete post-game review for a single game.
  * Stored in the history layer and surfaced in the ModelScorecard.
+ *
+ * DOES NOT DUPLICATE: gameFeel, impactPlayers, teamPressure, turningPoint,
+ * whyItMattered, mostSurprisingStat — those are already in GameInterpretation.
+ * FOCUSES ON: thesis accountability + tomorrow relevance (loop closure).
  */
 export interface OutcomeReview {
-  gamePk: number;
-  date: string;
-
+  gamePk:       number;
+  date:         string;
   homeTeamAbbr: string;
   awayTeamAbbr: string;
-  finalScore: { home: number; away: number };
+  finalScore:   { home: number; away: number };
 
   /**
    * How the pregame thesis held up:
-   *  - right:        lean team won and the primary driver played out
-   *  - partly_right: lean team won but the script was wrong (e.g. expected duel, got slugfest)
-   *  - wrong:        lean team lost
+   *  right        — lean team won and the primary script played out
+   *  partly_right — lean team won but the script diverged, or close loss
+   *  wrong        — lean team lost in a non-close game
    */
   thesisResult: ThesisResult;
 
   /**
-   * Evaluation of each predicted pressure pocket.
-   * Tells the model (and the user) whether those inning windows were
-   * correctly identified as high-risk.
+   * 1–3 compact bullets on what most diverged from the pregame view.
+   * Suppressed (empty bullets) when the game played out as predicted.
+   */
+  whatChanged: WhatChanged;
+
+  /**
+   * Evaluation of each pregame pressure pocket.
+   * Tells the model (and user) whether the inning windows were correctly identified.
    */
   pressurePocketResults: PressurePocketResult[];
 
   /**
    * The 3–5 most thesis-relevant events from the game.
-   * Used in the Outcome Review card and ModelScorecard detail view.
+   * Focused on thesis-impacting moments, not general highlights.
    */
   keyEvents: KeyGameEvent[];
 
   /**
-   * One-sentence lesson for the model's self-evaluation, e.g.
-   * "Starter projected as durable exited in 4th — low starter score was
-   * correctly flagged but deterioration threshold needs tightening."
-   *
-   * Populated by the Outcome Review Engine; stub value until then.
+   * Carryover notes relevant for tomorrow — one entry per meaningful signal.
+   * Empty when the game has no significant tomorrow-facing implications.
+   */
+  carryoverEffects: CarryoverEffect[];
+
+  /**
+   * Per-team tomorrow bullpen impact summary.
+   */
+  homeBullpenTomorrow: BullpenTomorrowImpact;
+  awayBullpenTomorrow: BullpenTomorrowImpact;
+
+  /**
+   * One-sentence model self-evaluation — what this result says about the
+   * pregame model's accuracy and what to refine.
    */
   modelLesson: string;
 }

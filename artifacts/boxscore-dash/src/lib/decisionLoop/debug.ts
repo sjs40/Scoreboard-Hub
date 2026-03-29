@@ -18,9 +18,12 @@ import type { PreviewGameContext } from "@/lib/preview/types";
 import type { PregameIntelligence } from "./types/pregame";
 import type { LiveState }           from "./types/liveState";
 import type { LiveGameRaw }         from "./types/liveState";
+import type { OutcomeReview }       from "./types/outcomeReview";
+import type { FinalGameRaw }        from "./builders/buildOutcomeReview";
 import { buildPregameIntelligence } from "./builders/buildPregameIntelligence";
 import { buildDailyFrontDoor }      from "./builders/buildDailyFrontDoor";
 import { buildLiveState }           from "./builders/buildLiveState";
+import { buildOutcomeReview }       from "./builders/buildOutcomeReview";
 
 // ─── Main debug entry point ────────────────────────────────────────────────
 
@@ -340,4 +343,122 @@ function logPitcherShape(abbr: string, shape: PregameIntelligence["homePitcherSh
     shape.deterioration.explanation
   );
   console.groupEnd();
+}
+
+// ─── Outcome Review Debug ─────────────────────────────────────────────────
+
+/**
+ * Build and log the full Outcome Review for a completed game.
+ *
+ * Usage (browser console):
+ *   import { debugOutcomeReview } from "@/lib/decisionLoop/debug";
+ *   debugOutcomeReview(raw, ctx, pregame);
+ *
+ * For at least 3 games, call in sequence with different scenarios:
+ *   debugOutcomeReview(winRaw, winCtx, winPregame);   // lean team won, script held
+ *   debugOutcomeReview(wrongRaw, wrongCtx, wrongPregame); // lean team lost
+ *   debugOutcomeReview(partlyRaw, partlyCtx, partlyPregame); // direction right, script wrong
+ */
+export function debugOutcomeReview(
+  raw:     FinalGameRaw,
+  ctx:     PreviewGameContext,
+  pregame: PregameIntelligence
+): OutcomeReview {
+  const review = buildOutcomeReview(raw, ctx, pregame);
+  const matchup = `${ctx.awayTeamAbbr} @ ${ctx.homeTeamAbbr}  (${raw.awayScore}–${raw.homeScore})`;
+
+  const resultColor: Record<string, string> = {
+    right:       "#4ade80",
+    partly_right:"#facc15",
+    wrong:       "#f87171",
+  };
+  const col = resultColor[review.thesisResult.result] ?? "#94a3b8";
+
+  console.group(
+    `%c[BoxScore] Outcome Review — ${matchup}`,
+    "color: #f9a8d4; font-weight: bold"
+  );
+
+  // ── 1. Thesis result ───────────────────────────────────────────────────
+  console.group(
+    `%c📋 Thesis Result: ${review.thesisResult.result.toUpperCase().replace("_", " ")}`,
+    `color: ${col}; font-weight: bold`
+  );
+  console.log("Explanation:", review.thesisResult.explanation);
+  if (review.thesisResult.brokenBy && review.thesisResult.brokenBy.length > 0) {
+    console.log("Broken by:  ", review.thesisResult.brokenBy.join(" | "));
+  }
+  console.groupEnd();
+
+  // ── 2. What changed ────────────────────────────────────────────────────
+  console.group("%c🔀 What Changed", "color: #fbbf24; font-weight: bold");
+  if (review.whatChanged.bullets.length === 0) {
+    console.log("(game played out largely as projected — no significant divergence)");
+  } else {
+    review.whatChanged.bullets.forEach((b, i) => console.log(`${i + 1}. ${b}`));
+  }
+  console.groupEnd();
+
+  // ── 3. Pressure pockets ────────────────────────────────────────────────
+  console.group("%c⏰ Pressure Pocket Evaluation", "color: #a78bfa; font-weight: bold");
+  if (review.pressurePocketResults.length === 0) {
+    console.log("(no pressure pockets were predicted pregame)");
+  } else {
+    review.pressurePocketResults.forEach(p => {
+      const icon = p.outcome === "fired" ? "✅" : "⬜";
+      console.log(`${icon} ${p.inningWindow}: ${p.description}`);
+    });
+  }
+  console.groupEnd();
+
+  // ── 4. Key events ──────────────────────────────────────────────────────
+  console.group("%c🎬 Key Events", "color: #60a5fa; font-weight: bold");
+  if (review.keyEvents.length === 0) {
+    console.log("(no Tier-2 data — inning-level events unavailable)");
+  } else {
+    review.keyEvents.forEach(e => {
+      console.log(
+        `  [${e.category}] Inn ${e.inning} (${e.isTopInning ? "top" : "bot"}): ${e.description}`
+      );
+    });
+  }
+  console.groupEnd();
+
+  // ── 5. Carryover effects ───────────────────────────────────────────────
+  console.group("%c🔁 Carryover Effects for Tomorrow", "color: #34d399; font-weight: bold");
+  if (review.carryoverEffects.length === 0) {
+    console.log("(no significant carryover signals detected)");
+  } else {
+    review.carryoverEffects.forEach(e => {
+      console.log(`[${e.type}] (${e.side.toUpperCase()}) ${e.note}`);
+    });
+  }
+  console.groupEnd();
+
+  // ── 6. Bullpen tomorrow impact ─────────────────────────────────────────
+  const impactColor: Record<string, string> = {
+    low:      "#4ade80",
+    moderate: "#facc15",
+    high:     "#f87171",
+  };
+  const logBullpenTomorrow = (label: string, bp: OutcomeReview["homeBullpenTomorrow"]) => {
+    const c = impactColor[bp.label] ?? "#94a3b8";
+    console.group(`%c🔥 ${label} Bullpen Tomorrow — ${bp.label.toUpperCase()}`, `color: ${c}`);
+    console.log("Explanation:", bp.explanation);
+    if (bp.affectedRelievers.length > 0) {
+      console.log("Affected:   ", bp.affectedRelievers.join(", "));
+    }
+    console.groupEnd();
+  };
+  logBullpenTomorrow(ctx.homeTeamAbbr, review.homeBullpenTomorrow);
+  logBullpenTomorrow(ctx.awayTeamAbbr, review.awayBullpenTomorrow);
+
+  // ── 7. Model lesson ────────────────────────────────────────────────────
+  console.group("%c🧠 Model Lesson", "color: #e879f9; font-weight: bold");
+  console.log(review.modelLesson);
+  console.groupEnd();
+
+  console.groupEnd(); // outer
+
+  return review;
 }
