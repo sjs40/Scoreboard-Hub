@@ -1,0 +1,83 @@
+Continue from the current preview-model structure. Do not rewrite unrelated app code.
+
+Goal:
+Add the human-readable interpretation layer for upcoming games:
+- Predicted Game Script
+- Key Matchup Spotlight
+
+Important constraints:
+- Build these from the existing preview model outputs
+- Keep outputs concise, specific, and mobile-friendly
+- Do not generate generic filler text
+- Prefer no output over weak output
+
+Implementation order for this phase:
+1. Predicted Game Script
+2. Key Matchup Spotlight
+
+1) PREDICTED GAME SCRIPT
+Create a rule-based script generator that produces 1 short sentence describing how the game is most likely to unfold.
+
+Use:
+- true team strength balance
+- starter advantage
+- bullpen differential
+- offense/pitching context if available
+- confidence/lean magnitude
+
+Examples of the style we want:
+- Low-scoring early, with the fresher bullpen holding the late edge
+- Looks close through six, with late-game pressure likely deciding it
+- Favorite projects to control if the starter gets into the sixth
+- Volatile scoring setup if the away starter does not miss bats early
+
+Return:
+type PredictedGameScript = {
+  script: string;
+  archetype: "Pitching Duel" | "Balanced / Coin Flip" | "Bullpen Decider" | "Strong Favorite" | "Volatile Scoring Spot" | "Upset Watch";
+  confidence: "high" | "medium" | "low";
+};
+
+2) KEY MATCHUP SPOTLIGHT
+Create one primary spotlight for the game.
+
+Possible spotlight patterns:
+- lineup split vs pitcher handedness
+- high-K lineup vs swing-and-miss starter
+- patient lineup vs wild starter
+- power lineup vs homer-prone pitcher
+- fresh bullpen vs overworked bullpen
+
+Select only the strongest one that is supported by available data.
+
+Return:
+type KeyMatchupSpotlight = {
+  title: string;
+  explanation: string;
+  confidence: "high" | "medium" | "low";
+};
+
+Examples:
+- Yankees power vs homer-prone lefty
+- High-K lineup faces a whiff-heavy ace
+- Fresh bullpen edge could matter late
+
+3) AGGREGATE INTO PREVIEW MODEL
+Add both outputs to the top-level preview projection object.
+
+4) QUALITY CONTROL
+- suppress weak or repetitive outputs
+- avoid generic scripts like “should be a good game”
+- prefer concise baseball-specific language
+
+5) DEBUG OUTPUT
+Log sample outputs for 2–3 upcoming games:
+- archetype
+- script
+- matchup spotlight
+- confidence
+
+After implementing:
+- summarize files added/changed
+- show sample script and spotlight outputs
+- note where outputs are suppressed because the signal is weak

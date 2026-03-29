@@ -21,6 +21,8 @@ import type {
   GameProjection,
   ModelFairOdds,
   ModelEdgeIndicator,
+  PredictedGameScript,
+  KeyMatchupSpotlight,
 } from "./types";
 
 const DEV = !import.meta.env.PROD;
@@ -62,6 +64,7 @@ export function debugPreviewContext(ctx: PreviewGameContext): void {
   if (ctx.starterAdvantage) debugStarterAdvantage(ctx.starterAdvantage);
   if (ctx.bullpenDifferential) debugBullpenDifferential(ctx.bullpenDifferential);
   debugProjection(ctx.projection, ctx.fairOdds, ctx.edgeIndicator);
+  debugInterpretation(ctx.predictedGameScript, ctx.keyMatchupSpotlight);
 
   console.groupEnd();
 }
@@ -205,6 +208,38 @@ export function debugProjection(
     for (const d of projection.projectionDrivers) {
       console.log(`    → ${d}`);
     }
+  }
+
+  console.groupEnd();
+}
+
+// ─── Interpretation debug ─────────────────────────────────────────────────────
+
+/**
+ * Log the predicted game script and key matchup spotlight for one game.
+ *
+ * Suppressed outputs (null) are explicitly logged as "[suppressed — weak signal]"
+ * so it is easy to see when the quality control filter fired.
+ */
+export function debugInterpretation(
+  script: PredictedGameScript | null,
+  spotlight: KeyMatchupSpotlight | null,
+): void {
+  if (!DEV) return;
+
+  console.group("  [Interpretation]");
+
+  if (script) {
+    console.log(`  Script  (${script.archetype}, conf=${script.confidence}): ${script.script}`);
+  } else {
+    console.log(`  Script: [suppressed — weak signal or low-confidence data]`);
+  }
+
+  if (spotlight) {
+    console.log(`  Spotlight (conf=${spotlight.confidence}): ${spotlight.title}`);
+    console.log(`    → ${spotlight.explanation}`);
+  } else {
+    console.log(`  Spotlight: [suppressed — no pattern cleared its threshold]`);
   }
 
   console.groupEnd();

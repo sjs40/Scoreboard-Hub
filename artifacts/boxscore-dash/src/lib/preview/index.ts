@@ -38,6 +38,9 @@ export type {
   ModelFairOdds,
   ModelEdgeIndicator,
   PreviewFullProjection,
+  // Interpretation layer
+  PredictedGameScript,
+  KeyMatchupSpotlight,
   // Top-level game context
   PreviewGameContext,
 } from "./types";
@@ -68,6 +71,7 @@ export {
   probToAmericanOdds,
   americanOddsToProb,
 } from "./projection";
+export { buildPredictedGameScript, buildKeyMatchupSpotlight } from "./gameScript";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
@@ -102,6 +106,7 @@ export {
   debugStarterAdvantage,
   debugBullpenDifferential,
   debugProjection,
+  debugInterpretation,
   debugAllStrengths,
   debugDataQuality,
 } from "./debug";

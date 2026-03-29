@@ -30,6 +30,7 @@ import { buildTrueTeamStrength } from "./trueTeamStrength";
 import { fetchAndScoreStarter, computeStarterAdvantage } from "./starters";
 import { fetchAndScoreBullpen, computeBullpenDifferential } from "./bullpen";
 import { buildGameProjection, buildModelFairOdds, buildEdgeIndicator } from "./projection";
+import { buildPredictedGameScript, buildKeyMatchupSpotlight } from "./gameScript";
 import type { PreviewGameContext } from "./types";
 
 /**
@@ -131,6 +132,29 @@ export async function fetchPreviewContexts(date?: string): Promise<PreviewGameCo
         game.awayTeamAbbr,
       );
 
+      // Interpretation layer (pure, synchronous — suppresses to null when signal is weak)
+      const predictedGameScript = buildPredictedGameScript(
+        homeStrength,
+        awayStrength,
+        starterAdvantage,
+        bullpenDifferential,
+        projection,
+        edgeIndicator,
+        game.homeTeamId,
+        game.awayTeamId,
+      );
+
+      const keyMatchupSpotlight = buildKeyMatchupSpotlight(
+        homeStrength,
+        awayStrength,
+        starterAdvantage,
+        bullpenDifferential,
+        game.homeProbablePitcher,
+        game.awayProbablePitcher,
+        game.homeTeamId,
+        game.awayTeamId,
+      );
+
       return {
         gamePk: game.gamePk,
         gameTime: formatPreviewGameTime(game.gameDate),
@@ -150,6 +174,8 @@ export async function fetchPreviewContexts(date?: string): Promise<PreviewGameCo
         projection,
         fairOdds,
         edgeIndicator,
+        predictedGameScript,
+        keyMatchupSpotlight,
       } satisfies PreviewGameContext;
     })
   );

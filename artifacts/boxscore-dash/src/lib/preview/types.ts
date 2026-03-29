@@ -389,6 +389,62 @@ export interface PreviewGameContext {
   fairOdds: ModelFairOdds;
   /** Model-only edge indicator — does NOT use sportsbook odds */
   edgeIndicator: ModelEdgeIndicator;
+  /**
+   * 1-sentence game script prediction with archetype classification.
+   * Null when data quality is too low to produce anything specific.
+   */
+  predictedGameScript: PredictedGameScript | null;
+  /**
+   * Strongest single matchup angle supported by model data.
+   * Null when no pattern clears its minimum signal threshold.
+   */
+  keyMatchupSpotlight: KeyMatchupSpotlight | null;
+}
+
+// ─── Game Interpretation Layer ────────────────────────────────────────────────
+
+/**
+ * A single-sentence narrative prediction of how the game is most likely to unfold.
+ *
+ * Built entirely from model outputs — no external data sources.
+ * Null is returned (suppressed) when data quality is too low to say anything
+ * specific. "Prefer no output over weak output."
+ *
+ * archetypes:
+ *   "Pitching Duel"       — both starters score ≥ 65; expect low runs
+ *   "Balanced / Coin Flip"— close matchup, no dominant angle
+ *   "Bullpen Decider"     — meaningful bullpen gap, starters roughly even
+ *   "Strong Favorite"     — edgeScore ≥ 10, confidence medium+
+ *   "Volatile Scoring Spot"— one or both starters project weak
+ *   "Upset Watch"         — paper lean exists but model confidence is low
+ */
+export interface PredictedGameScript {
+  script: string;
+  archetype:
+    | "Pitching Duel"
+    | "Balanced / Coin Flip"
+    | "Bullpen Decider"
+    | "Strong Favorite"
+    | "Volatile Scoring Spot"
+    | "Upset Watch";
+  confidence: "high" | "medium" | "low";
+}
+
+/**
+ * The single strongest matchup angle for an upcoming game.
+ *
+ * Null is returned (suppressed) when no pattern clears its minimum threshold.
+ * Suppression is intentional — a weak spotlight misleads more than it informs.
+ *
+ * Example titles:
+ *   "Sale brings whiff upside — Red Sox lineup faces a strikeout test"
+ *   "NYY's fresher bullpen holds the late-game edge"
+ *   "BOS offense has an opening — opposing starter projects as exploitable"
+ */
+export interface KeyMatchupSpotlight {
+  title: string;
+  explanation: string;
+  confidence: "high" | "medium" | "low";
 }
 
 // ─── Raw standings row (internal, used by fetch.ts) ──────────────────────────
