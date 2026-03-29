@@ -243,12 +243,127 @@ export interface BullpenDifferential {
   explanation: string;
 }
 
+// ─── Game Projection ─────────────────────────────────────────────────────────
+
+/**
+ * Per-team adjusted strength — TrueTeamStrength rating augmented by
+ * starting pitcher and bullpen edge contributions.
+ *
+ * Formula:
+ *   adjustedStrength = teamStrength.rating
+ *     + (starterScore - 50) * PROJECTION_WEIGHTS.starterImpact
+ *     + (bullpenScore - 50) * PROJECTION_WEIGHTS.bullpenImpact
+ *
+ * NOTE: teamStrength.rating already includes homeFieldAdjustment (+2.5 for home, 0 away).
+ * No additional home field term is needed here — it is already captured.
+ * When a starter or bullpen score is unavailable, 50 (neutral) is used so the
+ * component contributes 0 pts — an explicit neutral assumption, not an omission.
+ */
+export interface GameProjection {
+  homeAdjustedStrength: number;
+  awayAdjustedStrength: number;
+
+  /**
+   * Net rating = homeAdjustedStrength - awayAdjustedStrength.
+   * Positive → home team projected to win. Negative → away team.
+   * Typical meaningful range: ±5 to ±25. Values beyond ±30 are extreme and rare.
+   */
+  netRating: number;
+
+  /**
+   * Projected home team win probability from a logistic curve.
+   * Range [0, 1]. Centered at 0.5 when netRating = 0.
+   * Scale calibrated to MLB single-game reality (≤ 70% even for best vs worst).
+   */
+  homeWinProb: number;
+
+  /** Complement of homeWinProb. Always homeWinProb + awayWinProb = 1.0. */
+  awayWinProb: number;
+
+  /**
+   * Aggregate confidence across all model inputs.
+   * Reflects: real recent form availability + starter confidence + bullpen confidence.
+   * "high"   = all three components available with good data
+   * "medium" = two of three
+   * "low"    = only team strength, no starter or bullpen data
+   */
+  confidence: "high" | "medium" | "low";
+
+  /**
+   * Top 2–3 plain-English drivers of the netRating, sorted by absolute contribution.
+   * Designed for display in debug output and future UI.
+   * Example: "+4.5 pts from team strength gap (NYY much stronger season + L10)"
+   */
+  projectionDrivers: string[];
+}
+
+/**
+ * Model fair odds derived from projected win probabilities.
+ * These are what the model thinks a fair price is — NOT a betting recommendation.
+ *
+ * American odds format:
+ *   Favorites (>50%): expressed as negative  e.g. "-150" (risk $150 to win $100)
+ *   Underdogs (<50%): expressed as positive  e.g. "+130" (risk $100 to win $130)
+ *
+ * Calculation (standard American odds formula, no vig):
+ *   p >= 0.5: round(-(p / (1-p)) * 100)   →  p=0.60 → "-150"
+ *   p < 0.5:  round((1/p - 1) * 100)      →  p=0.40 → "+150"
+ *
+ * FUTURE MARKET INTEGRATION:
+ *   When sportsbook odds are available, add `marketOddsHome` and `marketOddsAway`
+ *   to this type, and compute modelEdge = impliedModelProb - impliedMarketProb.
+ *   The current architecture is designed for this extension without refactoring.
+ */
+export interface ModelFairOdds {
+  homeFairOddsAmerican: string;   // e.g. "-150" or "+130"
+  awayFairOddsAmerican: string;
+  /** Implied probabilities stored for easy market comparison when odds are added later. */
+  homeImpliedProb: number;
+  awayImpliedProb: number;
+}
+
+/**
+ * Model-only edge indicator for an upcoming game.
+ *
+ * IMPORTANT: This is NOT a betting recommendation. It represents the model's
+ * current lean based solely on internal model inputs (team strength, starters,
+ * bullpen). It does NOT compare against market odds — that requires a future
+ * sportsbook integration phase.
+ *
+ * leanTeamId: which team the model leans toward (undefined if Coin Flip)
+ * leanLabel: categorical label for the strength of the lean
+ * edgeScore: abs(winProb - 0.5) * 100 — ranges 0 to 50; larger = stronger lean
+ * explanation: plain-English summary of the lean and its drivers
+ */
+export interface ModelEdgeIndicator {
+  leanTeamId?: number;
+  leanLabel: "Strong Lean" | "Moderate Lean" | "Slight Lean" | "Coin Flip" | "Unknown";
+  confidence: "high" | "medium" | "low";
+  edgeScore: number;          // 0–50; 0 = pure coin flip, 50 = certainty (unreachable)
+  explanation: string;
+}
+
+/**
+ * Full aggregated projection for one upcoming game.
+ * This is a convenience bundle — all fields are also individually accessible
+ * on PreviewGameContext. Use this type when you want everything in one place.
+ */
+export interface PreviewFullProjection {
+  homeStrength: TrueTeamStrength;
+  awayStrength: TrueTeamStrength;
+  starterAdvantage: StarterAdvantage | null;
+  bullpenDifferential: BullpenDifferential | null;
+  projection: GameProjection;
+  fairOdds: ModelFairOdds;
+  edgeIndicator: ModelEdgeIndicator;
+}
+
 // ─── Preview Game Context ─────────────────────────────────────────────────────
 
 /**
  * All context needed to render a full upcoming-game preview card.
  * Assembles data from standings, recent form, probable pitchers,
- * starter scoring, and bullpen scoring.
+ * starter scoring, bullpen scoring, and game projection.
  */
 export interface PreviewGameContext {
   gamePk: number;
@@ -268,6 +383,12 @@ export interface PreviewGameContext {
   starterAdvantage: StarterAdvantage | null;
   /** Bullpen differential — null if bullpen data fetch failed for both teams */
   bullpenDifferential: BullpenDifferential | null;
+  /** Combined win probability projection — always present (uses neutral fallbacks) */
+  projection: GameProjection;
+  /** Model fair American odds derived from projection.homeWinProb */
+  fairOdds: ModelFairOdds;
+  /** Model-only edge indicator — does NOT use sportsbook odds */
+  edgeIndicator: ModelEdgeIndicator;
 }
 
 // ─── Raw standings row (internal, used by fetch.ts) ──────────────────────────

@@ -29,6 +29,7 @@ import {
 import { buildTrueTeamStrength } from "./trueTeamStrength";
 import { fetchAndScoreStarter, computeStarterAdvantage } from "./starters";
 import { fetchAndScoreBullpen, computeBullpenDifferential } from "./bullpen";
+import { buildGameProjection, buildModelFairOdds, buildEdgeIndicator } from "./projection";
 import type { PreviewGameContext } from "./types";
 
 /**
@@ -114,6 +115,22 @@ export async function fetchPreviewContexts(date?: string): Promise<PreviewGameCo
             )
           : null;
 
+      // Game projection (pure, synchronous — uses neutral scores when starter/bullpen null)
+      const projection = buildGameProjection(
+        homeStrength,
+        awayStrength,
+        starterAdvantage,
+        bullpenDifferential,
+      );
+      const fairOdds     = buildModelFairOdds(projection);
+      const edgeIndicator = buildEdgeIndicator(
+        projection,
+        game.homeTeamId,
+        game.awayTeamId,
+        game.homeTeamAbbr,
+        game.awayTeamAbbr,
+      );
+
       return {
         gamePk: game.gamePk,
         gameTime: formatPreviewGameTime(game.gameDate),
@@ -130,6 +147,9 @@ export async function fetchPreviewContexts(date?: string): Promise<PreviewGameCo
         awayStrength,
         starterAdvantage,
         bullpenDifferential,
+        projection,
+        fairOdds,
+        edgeIndicator,
       } satisfies PreviewGameContext;
     })
   );

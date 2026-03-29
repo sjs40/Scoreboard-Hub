@@ -18,6 +18,9 @@ import type {
   TrueTeamStrength,
   StarterAdvantage,
   BullpenDifferential,
+  GameProjection,
+  ModelFairOdds,
+  ModelEdgeIndicator,
 } from "./types";
 
 const DEV = !import.meta.env.PROD;
@@ -58,6 +61,7 @@ export function debugPreviewContext(ctx: PreviewGameContext): void {
 
   if (ctx.starterAdvantage) debugStarterAdvantage(ctx.starterAdvantage);
   if (ctx.bullpenDifferential) debugBullpenDifferential(ctx.bullpenDifferential);
+  debugProjection(ctx.projection, ctx.fairOdds, ctx.edgeIndicator);
 
   console.groupEnd();
 }
@@ -158,6 +162,54 @@ export function debugBullpenDifferential(bd: BullpenDifferential): void {
   console.groupEnd();
 }
 
+// ─── Projection debug ─────────────────────────────────────────────────────────
+
+/**
+ * Log the full game projection for one game.
+ * Shows adjusted strengths, net rating, win probability, fair odds, and edge indicator.
+ *
+ * REMINDER: This is a model projection — NOT a betting recommendation.
+ * No sportsbook odds are used. The edge indicator reflects model confidence only.
+ */
+export function debugProjection(
+  projection: GameProjection,
+  fairOdds: ModelFairOdds,
+  edgeIndicator: ModelEdgeIndicator,
+): void {
+  if (!DEV) return;
+
+  console.group("  [Projection] " + edgeIndicator.leanLabel + " (edgeScore=" + edgeIndicator.edgeScore.toFixed(1) + ")");
+
+  console.log(
+    `  Adj. Strength: HOME ${projection.homeAdjustedStrength.toFixed(1)}`,
+    `vs AWAY ${projection.awayAdjustedStrength.toFixed(1)}`,
+    `→ net ${projection.netRating >= 0 ? "+" : ""}${projection.netRating.toFixed(2)}`,
+  );
+
+  console.log(
+    `  Win Prob: HOME ${(projection.homeWinProb * 100).toFixed(1)}%`,
+    `AWAY ${(projection.awayWinProb * 100).toFixed(1)}%`,
+    `| conf=${projection.confidence}`,
+  );
+
+  console.log(
+    `  Model Fair Odds: HOME ${fairOdds.homeFairOddsAmerican}`,
+    `AWAY ${fairOdds.awayFairOddsAmerican}`,
+    `(no vig, model-only — NOT a betting recommendation)`,
+  );
+
+  console.log(`  Edge: ${edgeIndicator.explanation}`);
+
+  if (projection.projectionDrivers.length > 0) {
+    console.log("  Drivers:");
+    for (const d of projection.projectionDrivers) {
+      console.log(`    → ${d}`);
+    }
+  }
+
+  console.groupEnd();
+}
+
 // ─── Bulk summary table ───────────────────────────────────────────────────────
 
 /**
@@ -170,28 +222,23 @@ export function debugAllStrengths(contexts: PreviewGameContext[]): void {
   console.group(`[Preview Ratings] ${contexts.length} upcoming game${contexts.length !== 1 ? "s" : ""}`);
 
   for (const ctx of contexts) {
-    const { homeStrength, awayStrength } = ctx;
-    const favorite =
-      homeStrength.rating >= awayStrength.rating
-        ? `${homeStrength.abbr} favored by ${(homeStrength.rating - awayStrength.rating).toFixed(1)} pts`
-        : `${awayStrength.abbr} favored by ${(awayStrength.rating - homeStrength.rating).toFixed(1)} pts`;
+    const { homeStrength, awayStrength, projection, edgeIndicator, fairOdds } = ctx;
 
-    const starterEdge = ctx.starterAdvantage
-      ? `| SP: ${ctx.starterAdvantage.edgeLabel}`
-      : "| SP: N/A";
+    const leanSide = projection.homeWinProb >= 0.5 ? homeStrength.abbr : awayStrength.abbr;
+    const leanPct  = Math.max(projection.homeWinProb, projection.awayWinProb);
+    const leanFairOdds = projection.homeWinProb >= 0.5
+      ? fairOdds.homeFairOddsAmerican
+      : fairOdds.awayFairOddsAmerican;
 
-    const bullpenEdge = ctx.bullpenDifferential
-      ? `| BP: ${ctx.bullpenDifferential.edgeLabel}`
-      : "| BP: N/A";
+    const starterEdge = ctx.starterAdvantage ? `SP:${ctx.starterAdvantage.edgeLabel}` : "SP:N/A";
+    const bullpenEdge = ctx.bullpenDifferential ? `BP:${ctx.bullpenDifferential.edgeLabel}` : "BP:N/A";
 
     console.log(
-      `  ${awayStrength.abbr}(A) ${awayStrength.rating.toFixed(1)}`,
-      ` vs `,
-      `${homeStrength.abbr}(H) ${homeStrength.rating.toFixed(1)}`,
-      ` → ${favorite}`,
-      starterEdge,
-      bullpenEdge,
-      ` | ${ctx.gameTime}`,
+      `  ${awayStrength.abbr}(A) ${awayStrength.rating.toFixed(0)}`,
+      `vs ${homeStrength.abbr}(H) ${homeStrength.rating.toFixed(0)}`,
+      `→ ${edgeIndicator.leanLabel} (${leanSide} ${(leanPct * 100).toFixed(1)}%, fair ${leanFairOdds})`,
+      `| ${starterEdge} | ${bullpenEdge}`,
+      `| conf=${projection.confidence} | ${ctx.gameTime}`,
     );
   }
 

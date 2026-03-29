@@ -121,6 +121,68 @@ export const STARTER_WEIGHTS = {
   unknownMaxScore:       30,  // if both starters score <= this, label "Unknown"
 } as const;
 
+// ─── Game projection weights ──────────────────────────────────────────────────
+
+/**
+ * Weights and thresholds for the game projection model.
+ *
+ * The projection layer combines TrueTeamStrength, StarterPreviewScore, and
+ * BullpenPreviewScore into a single adjusted strength per team, then converts
+ * the net rating differential into a logistic win probability.
+ *
+ * CALIBRATION NOTES (logistic scale = 30):
+ *   netRating  +5 → homeWinProb ≈ 54.2%  (tiny home lean)
+ *   netRating +10 → homeWinProb ≈ 58.3%  (moderate lean)
+ *   netRating +15 → homeWinProb ≈ 62.2%  (meaningful lean)
+ *   netRating +20 → homeWinProb ≈ 66.1%  (strong lean)
+ *   netRating +25 → homeWinProb ≈ 69.7%  (very strong lean — rare in baseball)
+ *
+ * MLB single-game win probability context:
+ *   Even in best-vs-worst matchups, true win probability rarely exceeds 65-70%.
+ *   Scale=30 ensures the model respects this baseball-specific reality.
+ *
+ * SPORTSBOOK INTEGRATION NOTE:
+ *   This module is designed to be extended with market odds later. To add market
+ *   odds, add an `impliedMarketProb` field to `PreviewGameContext` and compute
+ *   the edge as `modelProb - impliedMarketProb`. The current model-only edge
+ *   indicator will stay as a fallback when odds are unavailable.
+ *
+ * COMPONENT IMPACT CALIBRATION:
+ *   starterImpact = 0.15 means:
+ *     A great starter (score 80, 30 above avg) adds +4.5 pts to adjusted strength.
+ *     A league-avg starter (score 50) adds 0 pts — neutral effect.
+ *     A poor starter (score 35, 15 below avg) subtracts -2.25 pts.
+ *
+ *   bullpenImpact = 0.10 means:
+ *     A great bullpen (score 75, 25 above avg) adds +2.5 pts.
+ *     This is intentionally lower than starters — bullpen signal is noisier
+ *     (team ERA proxy + game-level freshness signals only).
+ */
+export const PROJECTION_WEIGHTS = {
+  // Impact of starter score deviation from 50 on adjusted team strength
+  starterImpact:        0.15,   // pts of adjustedStrength per StarterScore pt above/below 50
+
+  // Impact of bullpen score deviation from 50 on adjusted team strength
+  bullpenImpact:        0.10,   // pts of adjustedStrength per BullpenScore pt above/below 50
+
+  // Logistic curve scale — governs how steeply win probability rises with net rating
+  // Larger scale = flatter curve = model stays closer to 50/50 even for big gaps
+  logisticScale:        30,     // calibrated for MLB single-game probability range
+
+  // Win probability thresholds for edge labels
+  coinFlipMaxProb:      0.53,   // < 53% each way → "Coin Flip"
+  slightLeanMaxProb:    0.58,   // 53–58% → "Slight Lean"
+  moderateLeanMaxProb:  0.63,   // 58–63% → "Moderate Lean"
+  // >= 63% → "Strong Lean" (requires confidence >= "medium"; low-conf becomes "Moderate Lean")
+
+  // Minimum confidence to show a "Strong Lean" label
+  // "low" confidence projections are capped at "Moderate Lean" regardless of probability
+  strongLeanMinConf:    "medium" as "medium" | "high",
+
+  // edgeScore is abs(homeWinProb - 0.5) * 100 — ranges [0, 50]
+  // Included for consumers who want a numeric lean strength without label logic
+} as const;
+
 // ─── Bullpen scoring weights ───────────────────────────────────────────────────
 
 /**

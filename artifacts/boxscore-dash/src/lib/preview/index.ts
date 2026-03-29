@@ -7,11 +7,12 @@
  * Separation of concerns:
  *   - Types:       types.ts, weights.ts
  *   - Computation: trueTeamStrength.ts  (pure, no network)
- *                  starters.ts (pure scorer + async fetcher)
- *                  bullpen.ts  (pure scorer + async fetcher)
- *   - Fetching:    fetch.ts             (shared network layer)
- *   - Assembly:    previewContext.ts    (orchestrates fetch + compute)
- *   - Debug:       debug.ts            (DEV-only, no-ops in prod)
+ *                  starters.ts         (pure scorer + async fetcher)
+ *                  bullpen.ts          (pure scorer + async fetcher)
+ *                  projection.ts       (pure math — win prob, odds, edge)
+ *   - Fetching:    fetch.ts            (shared network layer)
+ *   - Assembly:    previewContext.ts   (orchestrates fetch + compute)
+ *   - Debug:       debug.ts           (DEV-only, no-ops in prod)
  */
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -32,6 +33,11 @@ export type {
   BullpenSeasonStats,
   BullpenPreviewScore,
   BullpenDifferential,
+  // Projection model
+  GameProjection,
+  ModelFairOdds,
+  ModelEdgeIndicator,
+  PreviewFullProjection,
   // Top-level game context
   PreviewGameContext,
 } from "./types";
@@ -46,13 +52,22 @@ export {
   RATING_CLAMP,
   STARTER_WEIGHTS,
   BULLPEN_WEIGHTS,
+  PROJECTION_WEIGHTS,
 } from "./weights";
 
 // ─── Computation (pure functions) ─────────────────────────────────────────────
 
-export { buildTrueTeamStrength }            from "./trueTeamStrength";
-export { scoreStarter, computeStarterAdvantage } from "./starters";
-export { scoreBullpen, computeBullpenDifferential } from "./bullpen";
+export { buildTrueTeamStrength }                     from "./trueTeamStrength";
+export { scoreStarter, computeStarterAdvantage }     from "./starters";
+export { scoreBullpen, computeBullpenDifferential }  from "./bullpen";
+export {
+  buildGameProjection,
+  buildModelFairOdds,
+  buildEdgeIndicator,
+  buildFullProjection,
+  probToAmericanOdds,
+  americanOddsToProb,
+} from "./projection";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
@@ -86,6 +101,7 @@ export {
   debugStrength,
   debugStarterAdvantage,
   debugBullpenDifferential,
+  debugProjection,
   debugAllStrengths,
   debugDataQuality,
 } from "./debug";

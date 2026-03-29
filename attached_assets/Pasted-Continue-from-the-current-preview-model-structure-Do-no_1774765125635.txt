@@ -1,0 +1,113 @@
+Continue from the current preview-model structure. Do not rewrite unrelated app code.
+
+Goal:
+Build the core game projection layer:
+- combine team strength + starter edge + bullpen edge into a model win probability
+- convert that into model fair odds
+- create an edge indicator that does not depend on sportsbook odds yet
+
+Important constraints:
+- Do not make external odds APIs required in this phase
+- Treat this as a model-only projection system
+- Keep the architecture ready so market odds can be added later
+- Be transparent and explainable
+
+Implementation order for this phase:
+1. Model win probability
+2. Model fair odds
+3. Model-only edge indicator
+
+1) COMBINE MODEL COMPONENTS
+Create a combined adjusted team strength for each side using:
+- trueTeamStrength
+- starting pitcher edge
+- bullpen edge
+- home field adjustment already included or applied consistently
+- optional small matchup/context adjustments only if already available and reliable
+
+Create a net rating:
+netRating = homeAdjustedStrength - awayAdjustedStrength
+
+Then convert to projected win probability using a logistic curve:
+homeWinProb = 1 / (1 + exp(-netRating / scale))
+
+Requirements:
+- keep scale configurable
+- clamp and normalize correctly
+- return both home and away projected win probabilities
+
+Suggested output:
+type GameProjection = {
+  homeAdjustedStrength: number;
+  awayAdjustedStrength: number;
+  netRating: number;
+  homeWinProb: number;
+  awayWinProb: number;
+  confidence: "high" | "medium" | "low";
+  projectionDrivers: string[];
+};
+
+2) MODEL FAIR ODDS
+Convert projected win probability into model fair American odds.
+
+Create utility functions for:
+- probability -> fair American odds
+- optional American odds -> implied probability for future market integration
+
+Return:
+type ModelFairOdds = {
+  homeFairOddsAmerican: string;
+  awayFairOddsAmerican: string;
+};
+
+3) MODEL-ONLY EDGE INDICATOR
+Because market odds are not yet required, define the current edge indicator as:
+- strength of model lean
+- confidence in the lean
+- how far from a coin-flip the game projects
+
+Return:
+type ModelEdgeIndicator = {
+  leanTeamId?: number;
+  leanLabel: "Strong Lean" | "Moderate Lean" | "Slight Lean" | "Coin Flip" | "Unknown";
+  confidence: "high" | "medium" | "low";
+  edgeScore: number;
+  explanation: string;
+};
+
+Guidance:
+- Coin Flip when projected probabilities are close
+- Slight Lean for small model separation
+- Moderate Lean for clearer separation
+- Strong Lean only when the projection is meaningfully strong and data confidence is acceptable
+
+Important:
+- do not make this look like a betting recommendation
+- present it as the model’s current lean and fair price
+
+4) AGGREGATE PREVIEW PROJECTION
+Create one top-level preview projection function that returns:
+- true team strength inputs
+- starter advantage
+- bullpen differential
+- game projection
+- model fair odds
+- edge indicator
+
+5) DEBUG OUTPUT
+Log sample outputs for 2–3 upcoming games:
+- projected win probability
+- fair odds
+- lean label
+- confidence
+- major drivers
+
+6) CODE QUALITY
+- keep math helpers separate from display helpers
+- document all thresholds and calibration values
+- make it easy to plug in sportsbook odds later without refactoring the whole preview engine
+
+After implementing:
+- summarize files added/changed
+- show sample projection outputs
+- confirm that the edge indicator is currently model-only and does not rely on market odds
