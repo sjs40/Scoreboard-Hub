@@ -5,10 +5,19 @@
  *   1. Scheduled games fetch (probable pitchers, teams, venue)
  *   2. Season records fetch (run differential, games played)
  *   3. Recent form fetch (L10 run diff, runs scored/allowed)
+ *   4. Starter stats fetch + scoring (per probable pitcher)
+ *   5. Bullpen stats + game results fetch + scoring (per team)
  *
  * This is the main entry point for the preview model.
- * It fires all three fetches in parallel, then computes TrueTeamStrength
- * for each team individually.
+ *
+ * FETCH STRATEGY:
+ *   - Layer 1 (shared data): schedule + standings + recent form — parallel, one call each
+ *   - Layer 2 (per-game data): starters and bullpens are fetched in parallel
+ *     per game after layer 1 resolves. Each game fires 4 concurrent fetches:
+ *     home starter, away starter, home bullpen, away bullpen.
+ *   - All failures handled gracefully via try/catch in the leaf fetchers.
+ *     A total failure in any per-game fetch yields null for that component,
+ *     never propagating an error to the whole slate.
  */
 
 import {
@@ -18,6 +27,8 @@ import {
   formatPreviewGameTime,
 } from "./fetch";
 import { buildTrueTeamStrength } from "./trueTeamStrength";
+import { fetchAndScoreStarter, computeStarterAdvantage } from "./starters";
+import { fetchAndScoreBullpen, computeBullpenDifferential } from "./bullpen";
 import type { PreviewGameContext } from "./types";
 
 /**
@@ -29,7 +40,7 @@ import type { PreviewGameContext } from "./types";
  * @param date Optional YYYY-MM-DD override (defaults to today ET).
  */
 export async function fetchPreviewContexts(date?: string): Promise<PreviewGameContext[]> {
-  // ── Fire all three data sources in parallel ──────────────────────────────
+  // ── Layer 1: shared data — all three fetches in parallel ─────────────────
   const [scheduledGames, seasonRecords, recentFormMap] = await Promise.all([
     fetchScheduledGamesRaw(date),
     fetchSeasonRecords().catch((err) => {
@@ -45,41 +56,83 @@ export async function fetchPreviewContexts(date?: string): Promise<PreviewGameCo
     return [];
   }
 
-  // ── Assemble context for each game ───────────────────────────────────────
-  return scheduledGames.map((game) => {
-    const homeSeasonRecord = seasonRecords.get(game.homeTeamId) ?? null;
-    const awaySeasonRecord = seasonRecords.get(game.awayTeamId) ?? null;
-    const homeRecentForm   = recentFormMap.get(game.homeTeamId) ?? null;
-    const awayRecentForm   = recentFormMap.get(game.awayTeamId) ?? null;
+  // ── Layer 2: per-game starter + bullpen data — all games in parallel ──────
+  //
+  // For each game: 4 concurrent fetches (home/away starter, home/away bullpen).
+  // All results are nullable — a single fetch failure only affects that game's
+  // corresponding component, never the whole slate.
 
-    const homeStrength = buildTrueTeamStrength(
-      game.homeTeamId,
-      game.homeTeamName,
-      game.homeTeamAbbr,
-      { seasonRecord: homeSeasonRecord, recentForm: homeRecentForm, isHome: true },
-    );
+  const gameContexts = await Promise.all(
+    scheduledGames.map(async (game) => {
+      const homeSeasonRecord = seasonRecords.get(game.homeTeamId) ?? null;
+      const awaySeasonRecord = seasonRecords.get(game.awayTeamId) ?? null;
+      const homeRecentForm   = recentFormMap.get(game.homeTeamId) ?? null;
+      const awayRecentForm   = recentFormMap.get(game.awayTeamId) ?? null;
 
-    const awayStrength = buildTrueTeamStrength(
-      game.awayTeamId,
-      game.awayTeamName,
-      game.awayTeamAbbr,
-      { seasonRecord: awaySeasonRecord, recentForm: awayRecentForm, isHome: false },
-    );
+      // TrueTeamStrength is pure — computed synchronously from pre-fetched data
+      const homeStrength = buildTrueTeamStrength(
+        game.homeTeamId,
+        game.homeTeamName,
+        game.homeTeamAbbr,
+        { seasonRecord: homeSeasonRecord, recentForm: homeRecentForm, isHome: true },
+      );
 
-    return {
-      gamePk: game.gamePk,
-      gameTime: formatPreviewGameTime(game.gameDate),
-      homeTeamId: game.homeTeamId,
-      awayTeamId: game.awayTeamId,
-      homeTeamName: game.homeTeamName,
-      awayTeamName: game.awayTeamName,
-      homeTeamAbbr: game.homeTeamAbbr,
-      awayTeamAbbr: game.awayTeamAbbr,
-      venueName: game.venueName,
-      homeProbablePitcher: game.homeProbablePitcher,
-      awayProbablePitcher: game.awayProbablePitcher,
-      homeStrength,
-      awayStrength,
-    } satisfies PreviewGameContext;
-  });
+      const awayStrength = buildTrueTeamStrength(
+        game.awayTeamId,
+        game.awayTeamName,
+        game.awayTeamAbbr,
+        { seasonRecord: awaySeasonRecord, recentForm: awayRecentForm, isHome: false },
+      );
+
+      // Fire starter + bullpen fetches for this game concurrently
+      const [homeStarterScore, awayStarterScore, homeBullpenScore, awayBullpenScore] =
+        await Promise.all([
+          fetchAndScoreStarter(game.homeProbablePitcher, game.homeTeamId).catch(() => null),
+          fetchAndScoreStarter(game.awayProbablePitcher, game.awayTeamId).catch(() => null),
+          fetchAndScoreBullpen(game.homeTeamId, homeRecentForm).catch(() => null),
+          fetchAndScoreBullpen(game.awayTeamId, awayRecentForm).catch(() => null),
+        ]);
+
+      // Compute advantages (pure, synchronous)
+      const starterAdvantage =
+        homeStarterScore !== null || awayStarterScore !== null
+          ? computeStarterAdvantage(
+              homeStarterScore,
+              awayStarterScore,
+              game.homeTeamId,
+              game.awayTeamId,
+            )
+          : null;
+
+      const bullpenDifferential =
+        homeBullpenScore !== null && awayBullpenScore !== null
+          ? computeBullpenDifferential(
+              homeBullpenScore,
+              awayBullpenScore,
+              game.homeTeamId,
+              game.awayTeamId,
+            )
+          : null;
+
+      return {
+        gamePk: game.gamePk,
+        gameTime: formatPreviewGameTime(game.gameDate),
+        homeTeamId: game.homeTeamId,
+        awayTeamId: game.awayTeamId,
+        homeTeamName: game.homeTeamName,
+        awayTeamName: game.awayTeamName,
+        homeTeamAbbr: game.homeTeamAbbr,
+        awayTeamAbbr: game.awayTeamAbbr,
+        venueName: game.venueName,
+        homeProbablePitcher: game.homeProbablePitcher,
+        awayProbablePitcher: game.awayProbablePitcher,
+        homeStrength,
+        awayStrength,
+        starterAdvantage,
+        bullpenDifferential,
+      } satisfies PreviewGameContext;
+    })
+  );
+
+  return gameContexts;
 }

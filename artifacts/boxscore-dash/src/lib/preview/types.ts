@@ -63,15 +63,6 @@ export interface StrengthDataQuality {
 /**
  * Per-team strength rating for an upcoming game.
  * Centered around 50 — above 50 is stronger than average, below is weaker.
- *
- * Formula (see weights.ts for constants):
- *   rating = 50
- *     + seasonRunDiffPerGame  * WEIGHTS.seasonRunDiff
- *     + last10RunDiffPerGame  * WEIGHTS.recentRunDiff
- *     + offenseIndex          * WEIGHTS.offense
- *     + pitchingIndex         * WEIGHTS.pitching
- *     + homeFieldAdjustment   (= WEIGHTS.homeField or 0)
- *   clamped to [CLAMP.min, CLAMP.max]
  */
 export interface TrueTeamStrength {
   teamId: number;
@@ -84,14 +75,12 @@ export interface TrueTeamStrength {
   /**
    * L10 runs scored per game minus league average, normalized.
    * Positive = above-average offense. Uses L10 window, NOT season.
-   * Source: teamRecentForm.l10RunsScored / gamesSampled
    */
   offenseIndex: number;
 
   /**
    * League average minus L10 runs allowed per game, normalized.
    * Positive = above-average pitching (allows fewer runs).
-   * Source: teamRecentForm.l10RunsAllowed / gamesSampled
    */
   pitchingIndex: number;
 
@@ -114,11 +103,152 @@ export interface TrueTeamStrength {
   dataQuality: StrengthDataQuality;
 }
 
+// ─── Starter Preview Model ────────────────────────────────────────────────────
+
+/**
+ * Internal season stats fetched per pitcher via /people/{id} hydration.
+ * All fields nullable — early season or call-up may have zero stats.
+ *
+ * FALLBACK NOTE: xFIP and FIP are NOT available from the free MLB Stats API.
+ * ERA + WHIP + derived K-BB% are used as the best available proxies.
+ */
+export interface StarterSeasonStats {
+  era: number | null;
+  whip: number | null;
+  wins: number | null;
+  losses: number | null;
+  gamesStarted: number | null;
+  inningsPitchedDecimal: number | null; // IP as decimal (6.2 → 6.667)
+  strikeouts: number | null;
+  walks: number | null;
+  hits: number | null;
+  /**
+   * K-BB% proxy: (K - BB) / (K + BB + H).
+   * This approximates true K-BB% (which uses TBF) when TBF is unavailable.
+   * Positive = more Ks than walks relative to balls in play. League avg ≈ 0.15.
+   */
+  kMinusBbPct: number | null;
+  /**
+   * Average innings per start, derived from IP / GS.
+   * Measures durability / ability to go deep into games.
+   */
+  avgInningsPerStart: number | null;
+}
+
+/** Single game log entry from /people/{id}/stats?stats=gameLog */
+export interface StarterGameLog {
+  date: string;             // YYYY-MM-DD
+  opponent: string;         // Team name
+  inningsPitched: number;   // Decimal
+  earnedRuns: number;
+  strikeouts: number;
+  walks: number;
+  hits: number;
+  gameEra: number;          // ER * 9 / IP for this start
+}
+
+/**
+ * Scored preview output for a single starting pitcher.
+ * starterScore is centered at 50 (league average) and ranges [10, 90].
+ */
+export interface StarterPreviewScore {
+  pitcherId?: number;
+  pitcherName: string;
+  teamId: number;
+  handedness?: string;      // Not available from the free API; plug-in point
+  starterScore: number;     // 0–100, centered at 50
+  confidence: "high" | "medium" | "low";
+  keyStats: {
+    era?: number;
+    fip?: number;           // Not available from free API (null always)
+    xfip?: number;          // Not available from free API (null always)
+    kMinusBbPct?: number;
+    avgInningsPerStart?: number;
+    last3StartsSummary?: string; // e.g., "2 ER/6.0 IP, 1 ER/7.0 IP, 3 ER/5.1 IP"
+  };
+  explanation: string;      // Plain-English summary of key score drivers
+}
+
+/**
+ * Comparison of two probable starters for an upcoming game.
+ * edgeMagnitude is the raw score gap between the two StarterPreviewScores.
+ */
+export interface StarterAdvantage {
+  homeStarter: StarterPreviewScore | null;
+  awayStarter: StarterPreviewScore | null;
+  edgeTeamId?: number;      // Team that has the edge (undefined if Even/Unknown)
+  edgeMagnitude: number;    // Absolute score gap (0 if Even/Unknown)
+  edgeLabel: "Clear Edge" | "Slight Edge" | "Even" | "Unknown";
+  explanation: string;
+}
+
+// ─── Bullpen Preview Model ────────────────────────────────────────────────────
+
+/**
+ * A single recent game result used to compute bullpen freshness signals.
+ * Fetched from the schedule API with linescore hydration.
+ */
+export interface TeamRecentGameResult {
+  date: string;             // YYYY-MM-DD
+  wasHome: boolean;
+  runsScored: number;
+  runsAllowed: number;
+  marginOfVictory: number;  // abs(runsScored - runsAllowed); signed value in margin field
+  extraInnings: boolean;    // true if game exceeded 9 innings
+  innings: number;          // final inning count
+  status: "Final" | "Other";
+}
+
+/**
+ * Aggregate team pitching stats from the team stats endpoint.
+ * Includes starters + relievers (not split separately from the free API).
+ *
+ * FALLBACK NOTE: The free MLB Stats API does not expose bullpen-only ERA
+ * separately from starters. Team aggregate ERA is used as a quality proxy.
+ * Per-reliever pitch counts require additional roster+game-log calls that
+ * are not included in v1 (too expensive for a full 15-game slate).
+ */
+export interface BullpenSeasonStats {
+  era: number | null;
+  whip: number | null;
+  gamesPlayed: number;      // used to detect early-season small samples
+  saves: number | null;
+  blownSaves: number | null;
+}
+
+/**
+ * Scored bullpen preview for one team.
+ * bullpenScore is centered at 50 and ranges [10, 90].
+ * freshnessScore is a separate 0–100 signal focused only on workload recency.
+ */
+export interface BullpenPreviewScore {
+  teamId: number;
+  bullpenScore: number;     // 0–100, centered at 50
+  freshnessScore: number;   // 0–100 display scale (50 = neutral, >50 = rested)
+  confidence: "high" | "medium" | "low";
+  explanation: string;
+  usageNotes: string[];     // Specific freshness signals (e.g., "played 2 of last 3 days")
+}
+
+/**
+ * Comparison of two teams' bullpens for an upcoming game.
+ * edgeMagnitude is the raw bullpenScore gap.
+ */
+export interface BullpenDifferential {
+  homeBullpen: BullpenPreviewScore;
+  awayBullpen: BullpenPreviewScore;
+  edgeTeamId?: number;
+  edgeMagnitude: number;
+  edgeLabel: "Fresh Edge" | "Skill Edge" | "Usage Concern" | "Even";
+  explanation: string;
+}
+
 // ─── Preview Game Context ─────────────────────────────────────────────────────
 
 /**
  * All context needed to render a full upcoming-game preview card.
- * Assembles data from standings, recent form, and probable pitchers.
+ * Assembles data from standings, recent form, probable pitchers,
+ * starter scoring, and bullpen scoring.
  */
 export interface PreviewGameContext {
   gamePk: number;
@@ -134,6 +264,10 @@ export interface PreviewGameContext {
   awayProbablePitcher: PreviewPitcher | null;
   homeStrength: TrueTeamStrength;
   awayStrength: TrueTeamStrength;
+  /** Starting pitcher advantage — null if both pitchers are TBD */
+  starterAdvantage: StarterAdvantage | null;
+  /** Bullpen differential — null if bullpen data fetch failed for both teams */
+  bullpenDifferential: BullpenDifferential | null;
 }
 
 // ─── Raw standings row (internal, used by fetch.ts) ──────────────────────────

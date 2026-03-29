@@ -5,17 +5,24 @@
  * All exports are gated on !import.meta.env.PROD — they produce no output
  * in production builds. Safe to import anywhere; they're no-ops in prod.
  *
- * Usage:
- *   import { debugPreviewContext, debugAllStrengths } from "@/lib/preview/debug";
+ * Usage (in browser console or a dev-only hook):
+ *   import { debugAllStrengths, debugStarterAdvantage, debugBullpenDifferential } from "@/lib/preview/debug";
  *   const contexts = await fetchPreviewContexts();
- *   debugAllStrengths(contexts);  // logs a table of all team ratings
+ *   debugAllStrengths(contexts);
+ *   debugStarterAdvantage(contexts[0]);
+ *   debugBullpenDifferential(contexts[0]);
  */
 
-import type { PreviewGameContext, TrueTeamStrength } from "./types";
+import type {
+  PreviewGameContext,
+  TrueTeamStrength,
+  StarterAdvantage,
+  BullpenDifferential,
+} from "./types";
 
 const DEV = !import.meta.env.PROD;
 
-// ─── Per-game debug output ────────────────────────────────────────────────────
+// ─── TrueTeamStrength debug ───────────────────────────────────────────────────
 
 /**
  * Log full detail for one game's preview context.
@@ -49,6 +56,9 @@ export function debugPreviewContext(ctx: PreviewGameContext): void {
     }
   }
 
+  if (ctx.starterAdvantage) debugStarterAdvantage(ctx.starterAdvantage);
+  if (ctx.bullpenDifferential) debugBullpenDifferential(ctx.bullpenDifferential);
+
   console.groupEnd();
 }
 
@@ -58,14 +68,18 @@ export function debugPreviewContext(ctx: PreviewGameContext): void {
 export function debugStrength(label: string, strength: TrueTeamStrength): void {
   if (!DEV) return;
 
-  const { rating, offenseIndex, pitchingIndex, seasonRunDiffPerGame, last10RunDiffPerGame, homeFieldAdjustment, driverNotes, dataQuality } = strength;
+  const {
+    rating, offenseIndex, pitchingIndex,
+    seasonRunDiffPerGame, last10RunDiffPerGame,
+    homeFieldAdjustment, driverNotes, dataQuality,
+  } = strength;
 
   console.log(
     `  [${label}] ${strength.abbr}:`,
     `rating=${rating.toFixed(1)}`,
     `| off=${offenseIndex.toFixed(2)} ptch=${pitchingIndex.toFixed(2)}`,
     `| ssn=${seasonRunDiffPerGame.toFixed(2)}/G  L10=${last10RunDiffPerGame.toFixed(2)}/G`,
-    homeFieldAdjustment > 0 ? `| 🏠 +${homeFieldAdjustment}` : "",
+    homeFieldAdjustment > 0 ? `| +${homeFieldAdjustment} home` : "",
   );
 
   for (const note of driverNotes) {
@@ -77,17 +91,78 @@ export function debugStrength(label: string, strength: TrueTeamStrength): void {
   }
 }
 
+// ─── Starter advantage debug ──────────────────────────────────────────────────
+
+/**
+ * Log starter advantage for one game.
+ * Shows both pitchers' scores, key stats, and the edge label/explanation.
+ */
+export function debugStarterAdvantage(sa: StarterAdvantage): void {
+  if (!DEV) return;
+
+  console.group(`  [Starters] ${sa.edgeLabel} (gap: ${sa.edgeMagnitude.toFixed(0)} pts)`);
+  console.log(`  Explanation: ${sa.explanation}`);
+
+  for (const [side, starter] of [["AWAY", sa.awayStarter], ["HOME", sa.homeStarter]] as const) {
+    if (!starter) {
+      console.log(`  [${side}] TBD`);
+      continue;
+    }
+    const ks = starter.keyStats;
+    console.log(
+      `  [${side}] ${starter.pitcherName}`,
+      `score=${starter.starterScore}`,
+      `conf=${starter.confidence}`,
+      ks.era !== undefined    ? `ERA=${ks.era?.toFixed(2)}`           : "(no ERA)",
+      ks.kMinusBbPct !== undefined
+        ? `K-BB%=${(ks.kMinusBbPct! * 100).toFixed(1)}%` : "",
+      ks.avgInningsPerStart !== undefined
+        ? `IP/GS=${ks.avgInningsPerStart?.toFixed(1)}`    : "",
+    );
+    if (ks.last3StartsSummary) {
+      console.log(`      L3 starts: ${ks.last3StartsSummary}`);
+    }
+    console.log(`      ${starter.explanation}`);
+  }
+
+  console.groupEnd();
+}
+
+// ─── Bullpen differential debug ───────────────────────────────────────────────
+
+/**
+ * Log bullpen differential for one game.
+ * Shows both teams' bullpen scores, freshness scores, and edge label.
+ */
+export function debugBullpenDifferential(bd: BullpenDifferential): void {
+  if (!DEV) return;
+
+  console.group(
+    `  [Bullpens] ${bd.edgeLabel} (gap: ${bd.edgeMagnitude.toFixed(0)} pts)`
+  );
+  console.log(`  Explanation: ${bd.explanation}`);
+
+  for (const [side, bp] of [["AWAY", bd.awayBullpen], ["HOME", bd.homeBullpen]] as const) {
+    console.log(
+      `  [${side}]`,
+      `bullpenScore=${bp.bullpenScore}`,
+      `freshnessScore=${bp.freshnessScore}`,
+      `conf=${bp.confidence}`,
+    );
+    console.log(`      ${bp.explanation}`);
+    for (const note of bp.usageNotes) {
+      console.log(`      ↳ ${note}`);
+    }
+  }
+
+  console.groupEnd();
+}
+
 // ─── Bulk summary table ───────────────────────────────────────────────────────
 
 /**
  * Log a compact table of all team ratings across multiple game contexts.
  * Useful for quickly scanning whether the model is producing sensible outputs.
- *
- * Example output (DEV console):
- *   [Preview Ratings] 8 games, 16 teams
- *   NYY(H) 71.4  vs  BOS(A) 63.2  | 7:10 PM ET
- *   LAD(H) 78.1  vs  SF(A)  55.0  | 10:10 PM ET
- *   ...
  */
 export function debugAllStrengths(contexts: PreviewGameContext[]): void {
   if (!DEV || contexts.length === 0) return;
@@ -101,11 +176,21 @@ export function debugAllStrengths(contexts: PreviewGameContext[]): void {
         ? `${homeStrength.abbr} favored by ${(homeStrength.rating - awayStrength.rating).toFixed(1)} pts`
         : `${awayStrength.abbr} favored by ${(awayStrength.rating - homeStrength.rating).toFixed(1)} pts`;
 
+    const starterEdge = ctx.starterAdvantage
+      ? `| SP: ${ctx.starterAdvantage.edgeLabel}`
+      : "| SP: N/A";
+
+    const bullpenEdge = ctx.bullpenDifferential
+      ? `| BP: ${ctx.bullpenDifferential.edgeLabel}`
+      : "| BP: N/A";
+
     console.log(
       `  ${awayStrength.abbr}(A) ${awayStrength.rating.toFixed(1)}`,
       ` vs `,
       `${homeStrength.abbr}(H) ${homeStrength.rating.toFixed(1)}`,
       ` → ${favorite}`,
+      starterEdge,
+      bullpenEdge,
       ` | ${ctx.gameTime}`,
     );
   }
@@ -127,28 +212,47 @@ export function debugDataQuality(contexts: PreviewGameContext[]): void {
     "last10RunDiffPerGame  (source: schedule game logs, real computed)",
     "l10RunsScored/Allowed (source: schedule game logs, real computed)",
     "homeProbablePitcher   (source: schedule API hydrate=probablePitcher)",
+    "starterSeasonStats    (source: /people/{id} with stats hydration)",
+    "starterRecentStarts   (source: /people/{id}/stats?stats=gameLog)",
+    "teamERA               (source: /teams/{id}/stats aggregate)",
+    "teamRecentGames       (source: schedule API with linescore hydration)",
   ];
 
   const proxyFields = [
     "offenseIndex          (proxy: L10 runs scored/game vs. league avg 4.4)",
     "pitchingIndex         (proxy: league avg 4.4 vs. L10 runs allowed/game)",
-    "ERA / WHIP / K9       (often null — hydration level may not include pitcher stats)",
+    "ERA / WHIP / K9       (schedule hydration: often null — see /people fetch)",
+    "bullpen ERA           (proxy: TEAM aggregate ERA, includes starters)",
+    "K-BB%                 (proxy: (K-BB)/(K+BB+H) — approximates true K-BB% without TBF)",
+    "xFIP / FIP            (NOT AVAILABLE: Statcast/FanGraphs only, not in free MLB API)",
+    "reliever pitch counts  (NOT AVAILABLE: game-level signals used as proxy)",
+    "handedness matchup    (NOT AVAILABLE: batting splits not exposed simply)",
+    "sportsbook odds       (NOT INCLUDED: plug-in point for future phase)",
   ];
 
-  console.log("✓ Direct MLB data:", directFields);
-  console.log("~ Proxy / derived:", proxyFields);
+  console.log("✓ Direct MLB data sources:", directFields);
+  console.log("~ Proxy / derived / missing:", proxyFields);
 
-  let tdbCount = 0;
+  let tbdCount = 0;
   let fallbackCount = 0;
+  let lowConfStarters = 0;
+  let lowConfBullpens = 0;
 
   for (const ctx of contexts) {
-    if (!ctx.homeProbablePitcher || ctx.homeProbablePitcher.dataSource === "missing") tdbCount++;
-    if (!ctx.awayProbablePitcher || ctx.awayProbablePitcher.dataSource === "missing") tdbCount++;
+    if (!ctx.homeProbablePitcher || ctx.homeProbablePitcher.dataSource === "missing") tbdCount++;
+    if (!ctx.awayProbablePitcher || ctx.awayProbablePitcher.dataSource === "missing") tbdCount++;
     if (ctx.homeStrength.dataQuality.fallbacksUsed.length > 0) fallbackCount++;
     if (ctx.awayStrength.dataQuality.fallbacksUsed.length > 0) fallbackCount++;
+
+    if (ctx.starterAdvantage?.homeStarter?.confidence === "low") lowConfStarters++;
+    if (ctx.starterAdvantage?.awayStarter?.confidence === "low") lowConfStarters++;
+    if (ctx.bullpenDifferential?.homeBullpen.confidence === "low") lowConfBullpens++;
+    if (ctx.bullpenDifferential?.awayBullpen.confidence === "low") lowConfBullpens++;
   }
 
-  console.log(`Pitchers TBD: ${tdbCount} of ${contexts.length * 2}`);
+  console.log(`Pitchers TBD: ${tbdCount} of ${contexts.length * 2}`);
   console.log(`Teams using fallbacks: ${fallbackCount} of ${contexts.length * 2}`);
+  console.log(`Low-confidence starter scores: ${lowConfStarters} of ${contexts.length * 2}`);
+  console.log(`Low-confidence bullpen scores: ${lowConfBullpens} of ${contexts.length * 2}`);
   console.groupEnd();
 }

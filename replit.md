@@ -65,24 +65,47 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 **Note on run differential:** Real last-10 run diff, wins, losses, runs scored, and runs allowed are computed from actual game logs via `fetchAllTeamRecentForm()` — a bulk schedule fetch over 45 days grouped per team. The standings-based approximation is only used as a fallback if that fetch fails.
 
 **Preview Model** (`src/lib/preview/`) — data/model layer for upcoming game previews:
-- `types.ts` — `TrueTeamStrength`, `PreviewPitcher`, `PreviewGameContext`, `TeamSeasonRecord`, `StrengthDataQuality` types
-- `weights.ts` — all formula weights + league avg constants in one place (`PREVIEW_WEIGHTS`, `LEAGUE_AVG`, `RATING_CLAMP`)
+- `types.ts` — all types: `TrueTeamStrength`, `PreviewPitcher`, `PreviewGameContext`, `TeamSeasonRecord`, `StrengthDataQuality`, `StarterPreviewScore`, `StarterAdvantage`, `StarterSeasonStats`, `StarterGameLog`, `BullpenPreviewScore`, `BullpenDifferential`, `TeamRecentGameResult`, `BullpenSeasonStats`
+- `weights.ts` — all formula weights in one place: `PREVIEW_WEIGHTS`, `LEAGUE_AVG`, `RATING_CLAMP`, `STARTER_WEIGHTS`, `BULLPEN_WEIGHTS`
 - `trueTeamStrength.ts` — pure `buildTrueTeamStrength()` function (no network calls)
+- `starters.ts` — `fetchStarterSeasonStats()`, `fetchStarterRecentStarts()`, `scoreStarter()` (pure), `fetchAndScoreStarter()` (async), `computeStarterAdvantage()` (pure)
+- `bullpen.ts` — `fetchTeamBullpenStats()`, `fetchTeamRecentGames()`, `scoreBullpen()` (pure), `fetchAndScoreBullpen()` (async), `computeBullpenDifferential()` (pure)
 - `fetch.ts` — `fetchScheduledGamesRaw()`, `fetchSeasonRecords()`, `fetchRecentFormSafe()` + pitcher parsing helpers
-- `previewContext.ts` — `fetchPreviewContexts()` orchestrates all three data sources in parallel
-- `debug.ts` — DEV-only helpers: `debugPreviewContext()`, `debugAllStrengths()`, `debugDataQuality()` (no-ops in prod)
+- `previewContext.ts` — `fetchPreviewContexts()` orchestrates ALL data sources in parallel (2-layer: shared first, per-game second)
+- `debug.ts` — DEV-only: `debugPreviewContext()`, `debugStrength()`, `debugStarterAdvantage()`, `debugBullpenDifferential()`, `debugAllStrengths()`, `debugDataQuality()`
 - `index.ts` — public re-exports
 
 TrueTeamStrength formula:
   `rating = 50 + seasonRunDiffPerGame × 3.5 + last10RunDiffPerGame × 4.0 + offenseIndex × 2.0 + pitchingIndex × 2.0 + homeFieldAdjustment`
   clamped to [10, 90]
 
+StarterPreviewScore formula:
+  `score = 50 + eraComponent + whipComponent + kbbComponent + recentFormComponent + durabilityComponent`
+  eraComponent = clamp((4.40 − ERA) × 5, −10, +10)
+  whipComponent = clamp((1.30 − WHIP) × 25, −7, +7)
+  kbbComponent = clamp((K-BB% − 0.15) × 100, −8, +8)  [proxy: (K-BB)/(K+BB+H)]
+  recentFormComponent = clamp((4.40 − L3ERA) × 3, −15, +15)
+  durabilityComponent = clamp((avgIP/start − 5.5) × 4, −5, +10)
+  StarterAdvantage labels: "Clear Edge" (gap ≥ 10), "Slight Edge" (≥ 5), "Even" (< 5), "Unknown"
+
+BullpenPreviewScore formula:
+  `score = 50 + seasonSkillComponent + recentSkillComponent + freshnessComponent`
+  seasonSkill = clamp((4.20 − teamERA) × 6, −20, +20)  [team aggregate — includes starters]
+  recentSkill  = clamp((4.4 − L10allowedPerG) × 6, −15, +15)
+  freshness    = backToBack(−5) + closeGames(−3 each, max −9) + extraInnings(−5) + restDay(+5)
+  BullpenDifferential labels: "Fresh Edge", "Skill Edge", "Usage Concern", "Even"
+
 Data sources per field:
-- `seasonRunDiffPerGame` → MLB standings API (direct, reliable)
+- `seasonRunDiffPerGame` → MLB standings API (direct)
 - `last10RunDiffPerGame` → schedule game logs, real computed
-- `offenseIndex` → (L10 runsScored/G − 4.4 league avg) — proxy, not Statcast
-- `pitchingIndex` → (4.4 − L10 runsAllowed/G) — proxy, not ERA/FIP
-- `homeProbablePitcher.era/whip/k9` → null (schedule hydration doesn't include stats; plug-in point for future pitcher stats fetch)
+- `offenseIndex / pitchingIndex` → L10 runs scored/allowed vs. league avg (proxy)
+- `starterSeasonStats` → `/people/{id}?hydrate=stats(...)` per pitcher (direct; null early season)
+- `starterRecentStarts` → `/people/{id}/stats?stats=gameLog` per pitcher (direct; [] early season)
+- `teamBullpenStats` → `/teams/{id}/stats` aggregate ERA (proxy — includes starters)
+- `teamRecentGames` → schedule API with linescore hydration (direct, for freshness signals)
+- xFIP/FIP → NOT available from free MLB API (intentionally omitted, not approximated)
+- Per-reliever pitch counts → NOT available without 45+ extra calls per slate (placeholder)
+- Handedness matchup → NOT available; matchupScore = 0 until wired
 - Sportsbook odds → not yet included; designed to be plugged in later
 
 **Design:** Dark theme always active (dark class applied at mount), Tailwind CSS with custom HSL vars.

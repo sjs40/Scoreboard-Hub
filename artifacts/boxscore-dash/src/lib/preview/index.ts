@@ -7,29 +7,55 @@
  * Separation of concerns:
  *   - Types:       types.ts, weights.ts
  *   - Computation: trueTeamStrength.ts  (pure, no network)
- *   - Fetching:    fetch.ts             (network only, no computation)
+ *                  starters.ts (pure scorer + async fetcher)
+ *                  bullpen.ts  (pure scorer + async fetcher)
+ *   - Fetching:    fetch.ts             (shared network layer)
  *   - Assembly:    previewContext.ts    (orchestrates fetch + compute)
  *   - Debug:       debug.ts            (DEV-only, no-ops in prod)
  */
 
-// Types — import these anywhere you need to type preview data
+// ─── Types ────────────────────────────────────────────────────────────────────
+
 export type {
+  // Core shared types
   PreviewPitcher,
   TrueTeamStrength,
-  PreviewGameContext,
-  TeamSeasonRecord,
   StrengthDataQuality,
+  TeamSeasonRecord,
+  // Starter model
+  StarterSeasonStats,
+  StarterGameLog,
+  StarterPreviewScore,
+  StarterAdvantage,
+  // Bullpen model
+  TeamRecentGameResult,
+  BullpenSeasonStats,
+  BullpenPreviewScore,
+  BullpenDifferential,
+  // Top-level game context
+  PreviewGameContext,
 } from "./types";
 
 export { NO_PROBABLE_PITCHER } from "./types";
 
-// Weights — import if you need to reference the formula constants
-export { PREVIEW_WEIGHTS, LEAGUE_AVG, RATING_CLAMP } from "./weights";
+// ─── Weights / constants ──────────────────────────────────────────────────────
 
-// Computation — pure function, usable in tests or hooks
-export { buildTrueTeamStrength } from "./trueTeamStrength";
+export {
+  PREVIEW_WEIGHTS,
+  LEAGUE_AVG,
+  RATING_CLAMP,
+  STARTER_WEIGHTS,
+  BULLPEN_WEIGHTS,
+} from "./weights";
 
-// Data fetching — use these in hooks, not directly in components
+// ─── Computation (pure functions) ─────────────────────────────────────────────
+
+export { buildTrueTeamStrength }            from "./trueTeamStrength";
+export { scoreStarter, computeStarterAdvantage } from "./starters";
+export { scoreBullpen, computeBullpenDifferential } from "./bullpen";
+
+// ─── Data fetching ────────────────────────────────────────────────────────────
+
 export {
   fetchScheduledGamesRaw,
   fetchSeasonRecords,
@@ -37,13 +63,29 @@ export {
   formatPreviewGameTime,
 } from "./fetch";
 
-// Main entry point — assembles everything
+export {
+  fetchStarterSeasonStats,
+  fetchStarterRecentStarts,
+  fetchAndScoreStarter,
+} from "./starters";
+
+export {
+  fetchTeamBullpenStats,
+  fetchTeamRecentGames,
+  fetchAndScoreBullpen,
+} from "./bullpen";
+
+// ─── Main entry point ─────────────────────────────────────────────────────────
+
 export { fetchPreviewContexts } from "./previewContext";
 
-// Debug helpers — DEV-only, no-ops in production
+// ─── Debug helpers (DEV-only, no-ops in production) ──────────────────────────
+
 export {
   debugPreviewContext,
+  debugStrength,
+  debugStarterAdvantage,
+  debugBullpenDifferential,
   debugAllStrengths,
   debugDataQuality,
-  debugStrength,
 } from "./debug";

@@ -1,0 +1,138 @@
+Continue from the current preview-model structure. Do not rewrite unrelated parts of the app.
+
+Goal:
+Add Starting Pitcher Advantage and Bullpen Strength Differential as reusable model components for upcoming game previews.
+
+Important constraints:
+- Market odds are still not required
+- Keep logic modular and explainable
+- Keep all thresholds configurable
+- Prefer skill-oriented inputs over raw surface stats where possible
+- Handle missing data gracefully
+
+Implementation order for this phase:
+1. Starting Pitcher Advantage
+2. Bullpen Strength Differential
+
+1) STARTING PITCHER ADVANTAGE
+Create a reusable starter scoring model.
+
+Purpose:
+Estimate which probable starter gives his team an edge before bullpen/context effects.
+
+Use these inputs if available:
+- xFIP
+- FIP
+- K-BB%
+- recent form over last 3 starts
+- average innings per start / durability
+- handedness matchup context vs opposing offense if available
+
+If xFIP/FIP are not available directly from the current data source, build a clearly-isolated fallback score using the best available proxy inputs and note that in the code.
+
+Suggested starterScore composition:
+- skill component
+- recent form component
+- durability component
+- matchup component
+
+Return:
+type StarterPreviewScore = {
+  pitcherId?: number;
+  pitcherName: string;
+  teamId: number;
+  handedness?: string;
+  starterScore: number;
+  confidence: "high" | "medium" | "low";
+  keyStats: {
+    era?: number;
+    fip?: number;
+    xfip?: number;
+    kMinusBbPct?: number;
+    avgInningsPerStart?: number;
+    last3StartsSummary?: string;
+  };
+  explanation: string;
+};
+
+Also create:
+type StarterAdvantage = {
+  homeStarter: StarterPreviewScore | null;
+  awayStarter: StarterPreviewScore | null;
+  edgeTeamId?: number;
+  edgeMagnitude: number;
+  edgeLabel: "Clear Edge" | "Slight Edge" | "Even" | "Unknown";
+  explanation: string;
+};
+
+Label guidance:
+- Clear Edge if score gap is meaningfully large
+- Slight Edge if moderate
+- Even if close
+- Unknown if data is too incomplete
+
+2) BULLPEN STRENGTH DIFFERENTIAL
+Create a bullpen preview model.
+
+Purpose:
+Estimate late-game bullpen quality and freshness entering the game.
+
+Use these inputs if available:
+- season bullpen quality
+- recent bullpen performance
+- last 3 days reliever workload
+- closer / top reliever usage
+- freshness / fatigue indicators
+
+Suggested bullpenScore components:
+- season skill
+- recent skill
+- freshness
+- topRelieverAvailability
+
+Create explicit fatigue penalties for:
+- 25+ pitches yesterday
+- pitching on back-to-back days
+- heavy usage across the last 3–4 days
+
+Focus on the most important relievers rather than every bullpen arm equally if possible.
+
+Return:
+type BullpenPreviewScore = {
+  teamId: number;
+  bullpenScore: number;
+  freshnessScore: number;
+  confidence: "high" | "medium" | "low";
+  explanation: string;
+  usageNotes: string[];
+};
+
+Also create:
+type BullpenDifferential = {
+  homeBullpen: BullpenPreviewScore;
+  awayBullpen: BullpenPreviewScore;
+  edgeTeamId?: number;
+  edgeMagnitude: number;
+  edgeLabel: "Fresh Edge" | "Skill Edge" | "Usage Concern" | "Even";
+  explanation: string;
+};
+
+3) AGGREGATION
+Add these outputs into the preview game model context so later phases can consume them cleanly.
+
+4) DEBUG OUTPUT
+Log for sample upcoming games:
+- home/away starter scores
+- home/away bullpen scores
+- edge labels
+- explanations
+
+5) CODE QUALITY
+- keep starter and bullpen logic in separate files
+- isolate fallback/proxy logic
+- document where confidence should be downgraded
+
+After implementing:
+- summarize files added/changed
+- show sample output for 2 games
+- explain where direct data was missing and what fallback logic was used
