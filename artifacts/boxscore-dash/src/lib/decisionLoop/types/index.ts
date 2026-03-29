@@ -13,6 +13,22 @@ export type {
 export type { SwingPoint } from "./swingPoints";
 
 export type {
+  ScriptStatus,
+  EdgeDirection,
+  BullpenLiveStatus,
+  PocketTiming,
+  WatchpointTrigger,
+  LeverageAlertType,
+  LiveScriptTracker,
+  LiveEdgeMovement,
+  LiveBullpenState,
+  ActivePressurePocket,
+  LiveDeteriorationState,
+  LeverageAlert,
+  NextInningWatchpoint,
+} from "./liveEngine";
+
+export type {
   BullpenRelieverStatus,
   BullpenBoard,
 } from "./bullpen";

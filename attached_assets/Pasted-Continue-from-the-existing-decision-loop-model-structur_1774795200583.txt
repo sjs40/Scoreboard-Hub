@@ -1,0 +1,130 @@
+Continue from the existing decision-loop model structure. Do not rewrite unrelated app code.
+
+Goal:
+Implement the Live State Engine logic that updates the user during games.
+
+Important constraints:
+- keep outputs compact, high-signal, and explainable
+- use real-time or current game-state data already available in the app
+- degrade gracefully if some live details are unavailable
+- prefer useful updates over noisy over-commentary
+
+Implement the following:
+
+1) LIVE SCRIPT TRACKER
+Compare the pregame predicted script to the current game state.
+
+Return:
+- script status: on track / drifting / broken
+- one concise explanation
+- one or two key reasons
+
+Examples:
+- Bullpen-decider script still intact
+- Favorite’s starter edge disappeared early
+- Expected pitching duel broke on early damage
+
+2) LIVE EDGE MOVEMENT
+Track model movement from:
+- pregame
+- current inning / current state
+
+Output:
+- current lean
+- directional movement (up / down / flipped)
+- concise explanation of what moved it
+
+Examples:
+- Home edge faded after early starter trouble
+- Late bullpen state restored the original edge
+
+3) BULLPEN STATE TRACKER
+Update bullpen status live using:
+- who has already been used
+- whether leverage arms are now burned
+- whether the remaining late-game tree is stronger or weaker than pregame
+
+Return:
+- updated bullpen state per team
+- short explanation
+- changes since pregame
+
+4) PRESSURE POCKET MONITOR
+Take the pregame pressure pockets and compare them to current game state.
+
+Examples:
+- top-order danger zone arrives next inning
+- third-time-through pressure is live now
+- expected pressure pocket was avoided because the starter exited
+
+Return:
+- active / upcoming pressure pocket
+- explanation
+- confidence
+
+5) PITCHER DETERIORATION WATCH
+Build a live deterioration monitor for the current pitcher(s) using whatever signals are available.
+
+Possible signals:
+- velocity drop
+- whiff decline
+- strike rate decline
+- hard contact increase
+- command slip
+- rising traffic / stressful innings
+
+Return:
+- stable / slipping / danger / pull_soon
+- triggers
+- explanation
+
+If detailed pitch-level data is not available, derive a simpler but honest version from inning-by-inning performance and traffic.
+
+6) LEVERAGE ALERT
+Generate a compact leverage alert only when game context justifies it.
+
+Examples:
+- tying run on base in the 8th
+- go-ahead run at bat
+- bullpen leverage arm entering
+- thesis-breaking spot
+
+Do not overfire this. Suppress weak alerts.
+
+7) NEXT INNING WATCHPOINT
+Generate one concise “watch next inning” note.
+
+Examples:
+- Top of order returns with bullpen edge in play
+- Home starter faces dangerous third-time-through turn
+- Fresh setup man likely decides the inning
+
+8) AGGREGATION
+Fully implement:
+- buildLiveState(...)
+
+9) DEBUG / VALIDATION
+Test against:
+- a live close game
+- a game where the script broke early
+- a game where bullpen state matters late
+
+Log:
+- live script tracker
+- live edge movement
+- bullpen state
+- pressure pocket monitor
+- deterioration watch
+- leverage alert
+- next inning watchpoint
+
+10) CODE QUALITY
+- isolate live-state utilities
+- avoid excessive re-computation
+- add comments for trigger logic
+- suppress low-signal outputs rather than forcing them
+
+After implementation:
+- summarize files added/changed
+- show sample outputs
+- explain where fallback/live-data limitations reduced confidence

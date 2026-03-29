@@ -16,8 +16,11 @@
 
 import type { PreviewGameContext } from "@/lib/preview/types";
 import type { PregameIntelligence } from "./types/pregame";
-import { buildPregameIntelligence }  from "./builders/buildPregameIntelligence";
-import { buildDailyFrontDoor }       from "./builders/buildDailyFrontDoor";
+import type { LiveState }           from "./types/liveState";
+import type { LiveGameRaw }         from "./types/liveState";
+import { buildPregameIntelligence } from "./builders/buildPregameIntelligence";
+import { buildDailyFrontDoor }      from "./builders/buildDailyFrontDoor";
+import { buildLiveState }           from "./builders/buildLiveState";
 
 // ─── Main debug entry point ────────────────────────────────────────────────
 
@@ -139,6 +142,116 @@ export function debugDecisionLoop(
   return results;
 }
 
+// ─── Live State Debug ─────────────────────────────────────────────────────
+
+/**
+ * Debug a single live game snapshot against its pregame context.
+ * Logs all 7 engine components in collapsible console groups.
+ *
+ * Usage (browser console):
+ *   import { debugLiveState } from "@/lib/decisionLoop/debug";
+ *   debugLiveState(raw, ctx, pregame);
+ */
+export function debugLiveState(
+  raw:     LiveGameRaw,
+  ctx:     PreviewGameContext,
+  pregame: PregameIntelligence
+): LiveState {
+  const state = buildLiveState(raw, ctx, pregame);
+  const label = `${ctx.awayTeamAbbr} @ ${ctx.homeTeamAbbr} — inning ${raw.inning}`;
+
+  console.group(
+    `%c[BoxScore] Live State Debug — ${label}`,
+    "color: #f87171; font-weight: bold"
+  );
+
+  // Scoring context
+  console.group("%c📊 Scoring", "color: #60a5fa");
+  console.log(`Score:  ${raw.awayScore}–${raw.homeScore}`);
+  console.log(`Inning: ${raw.inning} (${raw.isTopInning ? "top" : "bot"})`);
+  console.log(`Leader status: ${state.scoring.leaderStatus}`);
+  console.log(`Run environment: ${state.scoring.runEnvironmentStatus}`);
+  console.groupEnd();
+
+  // 1. Script tracker
+  console.group("%c📋 Script Tracker", "color: #a78bfa");
+  console.log(`Status:      ${state.scriptTracker.status}`);
+  console.log(`Explanation: ${state.scriptTracker.explanation}`);
+  if (state.scriptTracker.reasons.length > 0) {
+    console.log(`Reasons:     ${state.scriptTracker.reasons.join(" | ")}`);
+  }
+  console.groupEnd();
+
+  // 2. Edge movement
+  console.group("%c📈 Edge Movement", "color: #34d399");
+  console.log(`Current lean:  ${state.edgeMovement.currentLeanAbbr}`);
+  console.log(`Direction:     ${state.edgeMovement.direction}`);
+  console.log(`Live prob:     ${state.edgeMovement.estimatedLiveProb}% (shift: ${state.edgeMovement.probShift > 0 ? "+" : ""}${state.edgeMovement.probShift}pts)`);
+  console.log(`Explanation:   ${state.edgeMovement.explanation}`);
+  console.groupEnd();
+
+  // 3. Bullpen states
+  logLiveBullpen(ctx.homeTeamAbbr, state.homeBullpenState);
+  logLiveBullpen(ctx.awayTeamAbbr, state.awayBullpenState);
+
+  // 4. Pressure pocket
+  console.group("%c⏰ Pressure Pocket", "color: #fbbf24");
+  if (state.activePressurePocket) {
+    const p = state.activePressurePocket;
+    console.log(`Timing:      ${p.timing} — ${p.inningRef}`);
+    console.log(`Description: ${p.description}`);
+    console.log(`Explanation: ${p.explanation}`);
+    console.log(`Confidence:  ${p.confidence}`);
+  } else {
+    console.log("(no active/upcoming pressure pocket)");
+  }
+  console.groupEnd();
+
+  // 5. Deterioration
+  logLiveDeterioration(ctx.homeTeamAbbr, state.homeDeterioration);
+  logLiveDeterioration(ctx.awayTeamAbbr, state.awayDeterioration);
+
+  // 6. Leverage alert
+  console.group("%c⚡ Leverage Alert", "color: #f97316");
+  if (state.leverageAlert) {
+    const la = state.leverageAlert;
+    console.log(`Type:        ${la.type}`);
+    console.log(`Headline:    ${la.headline}`);
+    console.log(`Urgency:     ${la.urgency}`);
+    console.log(`Explanation: ${la.explanation}`);
+  } else {
+    console.log("(no alert — threshold not reached)");
+  }
+  console.groupEnd();
+
+  // 7. Next inning watchpoint
+  console.group("%c👁  Next Inning Watchpoint", "color: #e879f9");
+  if (state.nextInningWatchpoint) {
+    console.log(`Trigger: ${state.nextInningWatchpoint.trigger}`);
+    console.log(`Note:    ${state.nextInningWatchpoint.note}`);
+  } else {
+    console.log("(no watchpoint — nothing meaningful for next inning)");
+  }
+  console.groupEnd();
+
+  // Thesis tracking
+  console.group("%c📋 Thesis Tracking", "color: #f9a8d4");
+  console.log(`Status:      ${state.thesisTracking.status}`);
+  console.log(`Explanation: ${state.thesisTracking.explanation}`);
+  console.groupEnd();
+
+  // Key events
+  if (state.keyEvents.length > 0) {
+    console.group("%c🎬 Key Events", "color: #94a3b8");
+    state.keyEvents.forEach(e => console.log(`  • ${e}`));
+    console.groupEnd();
+  }
+
+  console.groupEnd(); // outer
+
+  return state;
+}
+
 // ─── Section helpers ───────────────────────────────────────────────────────
 
 function logBullpenBoard(abbr: string, board: PregameIntelligence["homeBullpenBoard"]) {
@@ -166,6 +279,34 @@ function logLineupFragility(abbr: string, fragility: PregameIntelligence["homeLi
   console.log("Concentration score:", `${fragility.concentrationScore}/100`);
   console.log("Data source:        ", fragility.dataSource);
   console.log("Note:               ", fragility.explanation);
+  console.groupEnd();
+}
+
+function logLiveBullpen(abbr: string, bs: LiveState["homeBullpenState"]) {
+  console.group(`🔥 ${abbr} Bullpen (live) — ${bs.status.toUpperCase()}`);
+  console.log(`Relievers used:  ${bs.relieversUsed} (${bs.totalReliefIP.toFixed(1)} IP)`);
+  console.log(`Danger arms:     ${bs.dangerArmsUsed ? "YES" : "no"}`);
+  console.log(`Change since pregame: ${bs.changeFromPregame}`);
+  console.log(`Summary: ${bs.summary}`);
+  console.groupEnd();
+}
+
+function logLiveDeterioration(
+  abbr: string,
+  det: LiveState["homeDeterioration"]
+) {
+  if (!det) {
+    console.log(`🌡  ${abbr} Deterioration: (no pitch data)`);
+    return;
+  }
+  console.group(`🌡  ${abbr} Deterioration — ${det.status.toUpperCase()}`);
+  console.log(`Pitcher:     ${det.pitcherName}`);
+  console.log(`Pitches:     ${det.pitchCount}`);
+  if (det.strikeRate !== null) console.log(`Strike%:     ${Math.round(det.strikeRate * 100)}%`);
+  if (det.whipProxy  !== null) console.log(`WHIP proxy:  ${det.whipProxy.toFixed(2)}`);
+  if (det.eraProxy   !== null) console.log(`ERA proxy:   ${det.eraProxy.toFixed(2)}`);
+  if (det.triggers.length > 0) console.log(`Triggers:    ${det.triggers.join(" | ")}`);
+  console.log(`Explanation: ${det.explanation}`);
   console.groupEnd();
 }
 

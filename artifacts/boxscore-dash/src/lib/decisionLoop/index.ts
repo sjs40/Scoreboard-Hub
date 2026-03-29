@@ -18,12 +18,26 @@ export { buildDailyFrontDoor }           from "./builders/buildDailyFrontDoor";
 export { buildSwingPoints }              from "./builders/buildSwingPoints";
 export { buildBullpenBoardFromAggregate } from "./builders/buildBullpenBoard";
 export { buildLineupFragilityFromProfile } from "./builders/buildLineupFragility";
-export { buildLiveState }                from "./builders/buildLiveState";
-export { buildOutcomeReview }            from "./builders/buildOutcomeReview";
+export { buildLiveState, buildLiveGameRaw } from "./builders/buildLiveState";
+export { buildOutcomeReview }              from "./builders/buildOutcomeReview";
 
-// ─── Raw input types for stubs ─────────────────────────────────────────────
+// ─── Raw input types ───────────────────────────────────────────────────────
 export type { LiveGameRaw }  from "./builders/buildLiveState";
 export type { FinalGameRaw } from "./builders/buildOutcomeReview";
+
+// ─── Live state utilities ──────────────────────────────────────────────────
+export {
+  buildLiveGameRaw as buildLiveGameRawFromBoxscore,
+  assessScriptTracker,
+  assessEdgeMovement,
+  assessBullpenState,
+  findActivePressurePocket,
+  assessLiveDeterioration,
+  assessLeverageAlert,
+  buildNextInningWatchpoint,
+  computeRunEnvironment,
+  ordinalInning,
+} from "./builders/liveStateUtils";
 
 // ─── Scorecard persistence ─────────────────────────────────────────────────
 export {
