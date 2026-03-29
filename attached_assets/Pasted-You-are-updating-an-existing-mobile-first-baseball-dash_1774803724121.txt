@@ -1,0 +1,185 @@
+You are updating an existing mobile-first baseball dashboard web app.
+
+Current app state:
+- The app already has a bottom tab/navigation structure
+- There are currently tabs like Today, Favorites, and Standings
+- The app already contains strong game preview, game detail, live, and postgame intelligence features
+- The app is optimized for iPhone Safari and should remain mobile-first
+- Keep the existing design language unless a small improvement is needed
+
+Goal:
+Restructure the app into a better 4-tab product/navigation system:
+
+1. Today
+2. Watchlist
+3. Live
+4. More
+
+Important product intent:
+- Today = daily front door
+- Watchlist = personalized monitoring
+- Live = live game intelligence
+- More = secondary utilities/settings
+
+Important constraints:
+- Preserve and reuse as much existing logic and UI as possible
+- Do not rewrite unrelated systems
+- Keep the app clean and high-signal on mobile
+- Use progressive disclosure where useful
+- Keep routing/navigation simple and intuitive
+
+Implement the following navigation and structural changes:
+
+==================================================
+1) BOTTOM NAV RESTRUCTURE
+==================================================
+
+Replace the current bottom nav/tab structure so the main tabs are:
+
+- Today
+- Watchlist
+- Live
+- More
+
+Requirements:
+- Remove/repurpose the old Favorites tab into Watchlist
+- Remove/repurpose the old Standings tab into More or Live as described below
+- Keep navigation consistent and mobile-friendly
+- Make sure tab highlighting / active-state behavior works correctly
+- Preserve deep-linking / routing patterns if they already exist cleanly
+
+==================================================
+2) TAB PURPOSES / PAGE CONTAINERS
+==================================================
+
+Create or update top-level page containers/views for:
+
+A. Today
+Purpose:
+- main daily front door
+- broad discovery
+- key games and daily context
+
+B. Watchlist
+Purpose:
+- personalized monitoring for followed teams, pitchers, game types, and saved angles
+
+C. Live
+Purpose:
+- current live-game intelligence, ranked by leverage/watchability
+
+D. More
+Purpose:
+- utilities and secondary views that do not deserve primary front-door space
+
+==================================================
+3) DATA / MODULE MAPPING
+==================================================
+
+Map existing and new app modules into the following buckets:
+
+TODAY tab should ultimately contain:
+- Tonight’s Board
+- Favorite Team Daily Brief
+- Key Games
+- Today / Yesterday results
+
+WATCHLIST tab should ultimately contain:
+- favorite teams
+- followed pitchers
+- watched game types
+- relevant alerts
+- personalized items from saved watchlist/preferences
+
+LIVE tab should ultimately contain:
+- leverage-ranked live games
+- live script tracker
+- live edge movement
+- bullpen state
+- next inning watchpoint
+
+MORE tab should ultimately contain:
+- Standings+
+- Model Scorecard
+- Settings
+- Saved Preferences
+
+At this stage:
+- set up the correct page structure and routing
+- move or stub the correct sections into the correct tabs
+- preserve existing components where possible
+- if a section is not fully implemented yet, add a clean placeholder shell instead of breaking the page
+
+==================================================
+4) STANDINGS REPURPOSING
+==================================================
+
+Remove Standings as a primary bottom-nav destination.
+
+Instead:
+- move standings into the More tab as “Standings+”
+- create a route/section structure inside More so Standings+ can live there cleanly
+- preserve any existing standings logic and tables if possible
+
+==================================================
+5) FAVORITES REPURPOSING
+==================================================
+
+Repurpose the old Favorites concept into Watchlist.
+
+Requirements:
+- do not treat Watchlist as only favorite teams
+- structure it so it can support:
+  - favorite teams
+  - favorite pitchers
+  - favorite game types
+  - saved angles / saved preferences
+- if existing favorites data exists, migrate/use it as the starting point for Watchlist
+
+==================================================
+6) LIVE TAB FOUNDATION
+==================================================
+
+Create the Live tab container/page and route it properly.
+
+At minimum, for this phase:
+- add a structured shell for leverage-ranked live games
+- include placeholders or existing components for:
+  - script tracker
+  - edge movement
+  - bullpen state
+  - next inning watchpoint
+
+Even if all live subfeatures are not fully wired in this prompt, create the correct structure now.
+
+==================================================
+7) MORE TAB FOUNDATION
+==================================================
+
+Create the More tab/page with sections for:
+- Standings+
+- Model Scorecard
+- Settings
+- Saved Preferences
+
+Use compact list/cards/navigation blocks that fit mobile well.
+
+==================================================
+8) CODE QUALITY
+==================================================
+
+- keep routing/navigation changes separate from feature logic where possible
+- preserve current app stability
+- keep components organized by tab/domain
+- do not introduce unnecessary complexity
+- add comments where tab migration behavior is non-obvious
+
+==================================================
+9) FINAL CHECK
+==================================================
+
+After implementing:
+- summarize all routing/navigation changes
+- list which old tabs/components were repurposed
+- explain how the new 4-tab structure maps to the product behavior loop
+- confirm the app still feels clean and mobile-friendly on iPhone Safari

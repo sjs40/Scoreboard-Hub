@@ -1,23 +1,29 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BottomNav } from "@/components/BottomNav";
-import { TodayScreen } from "@/pages/TodayScreen";
-import { FavoritesScreen } from "@/pages/FavoritesScreen";
-import { StandingsScreen } from "@/pages/StandingsScreen";
+import type { Screen } from "@/components/BottomNav";
+import { TodayScreen }     from "@/pages/TodayScreen";
+import { WatchlistScreen } from "@/pages/WatchlistScreen";
+import { LiveScreen }      from "@/pages/LiveScreen";
+import { MoreScreen }      from "@/pages/MoreScreen";
 import { GameDetailScreen } from "@/pages/GameDetailScreen";
 import { useFavorites } from "@/hooks/useFavorites";
+import { useGames }     from "@/hooks/useGames";
 import type { Game } from "@/types";
 
 const queryClient = new QueryClient();
 
-type Screen = "today" | "favorites" | "standings";
+// ─── Dashboard ────────────────────────────────────────────────────────────────
 
 function Dashboard() {
   const [activeScreen, setActiveScreen] = useState<Screen>("today");
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
   const { favorites, toggleFavorite, canAddMore } = useFavorites();
 
-  // When navigating to a different main tab, dismiss any open game detail
+  // Live badge count — reads from the shared React Query cache (no extra fetch)
+  const { data: games } = useGames();
+  const liveCount = games?.filter((g) => g.status === "live").length ?? 0;
+
   function handleNavigate(screen: Screen) {
     setSelectedGame(null);
     setActiveScreen(screen);
@@ -29,7 +35,6 @@ function Dashboard() {
         className="pb-24 min-h-screen overflow-y-auto"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        {/* Game detail overlays the current screen when a game is selected */}
         {selectedGame ? (
           <GameDetailScreen
             game={selectedGame}
@@ -37,27 +42,41 @@ function Dashboard() {
           />
         ) : (
           <>
+            {/* TODAY — daily intelligence + game list */}
             {activeScreen === "today" && (
-              <TodayScreen
-                favorites={favorites}
-                onSelectGame={setSelectedGame}
-              />
+              <TodayScreen favorites={favorites} onSelectGame={setSelectedGame} />
             )}
-            {activeScreen === "favorites" && (
-              <FavoritesScreen
+
+            {/* WATCHLIST — followed teams, briefs, pitchers, angles */}
+            {activeScreen === "watchlist" && (
+              <WatchlistScreen
                 favorites={favorites}
                 onToggle={toggleFavorite}
                 canAddMore={canAddMore}
               />
             )}
-            {activeScreen === "standings" && <StandingsScreen />}
+
+            {/* LIVE — leverage-ranked in-progress games */}
+            {activeScreen === "live" && (
+              <LiveScreen onSelectGame={setSelectedGame} />
+            )}
+
+            {/* MORE — Standings+, Model Scorecard, Settings */}
+            {activeScreen === "more" && <MoreScreen />}
           </>
         )}
       </div>
-      <BottomNav activeScreen={activeScreen} onNavigate={handleNavigate} />
+
+      <BottomNav
+        activeScreen={activeScreen}
+        onNavigate={handleNavigate}
+        liveCount={liveCount}
+      />
     </div>
   );
 }
+
+// ─── Root ─────────────────────────────────────────────────────────────────────
 
 function App() {
   return (
