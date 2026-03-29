@@ -61,8 +61,8 @@ function Dashboard() {
               <LiveScreen onSelectGame={setSelectedGame} />
             )}
 
-            {/* MORE — Standings+, Model Scorecard, Settings */}
-            {activeScreen === "more" && <MoreScreen />}
+            {/* MORE — Standings+, Model Scorecard, Settings, Saved Preferences */}
+            {activeScreen === "more" && <MoreScreen favorites={favorites} />}
           </>
         )}
       </div>

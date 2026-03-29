@@ -1,0 +1,254 @@
+Continue from the new 4-tab structure. Do not rewrite unrelated app code.
+
+Goal:
+Populate the new tabs with the correct content hierarchy so the app feels like a coherent product:
+
+- Today = daily front door
+- Watchlist = personalized monitoring
+- Live = live intelligence
+- More = secondary tools/utilities
+
+Important UX goals:
+- mobile-first for iPhone Safari
+- clean hierarchy
+- highly scannable
+- avoid empty-feeling tabs
+- use compact cards and progressive disclosure
+- suppress weak or empty sections instead of cluttering the screen
+
+Implement the following tab content structures:
+
+==================================================
+1) TODAY TAB
+==================================================
+
+Purpose:
+This is the front door of the app and should feel the most alive.
+
+Build the Today tab in this order:
+
+1. Tonight’s Board
+2. Favorite Team Daily Brief
+3. Key Games
+4. Today / Yesterday Results
+
+Requirements:
+
+A. TONIGHT’S BOARD
+- Place near the top
+- Show the highest-signal ranked items for tonight’s slate
+- Use compact cards/list items
+- Categories may include:
+  - best game
+  - best pitching duel
+  - strongest lean
+  - most fragile favorite
+  - biggest bullpen risk
+  - most volatile
+- Make this highly scannable
+
+B. FAVORITE TEAM DAILY BRIEF
+- If the user has a favorite team or followed team, show a standout card
+- Include:
+  - thesis
+  - biggest risk
+  - bullpen status
+  - key matchup
+  - confidence
+- Hide gracefully if there is no favorite team configured
+
+C. KEY GAMES
+- Show a curated subset of games worth attention
+- Prioritize:
+  - favorite team relevance
+  - strongest preview signal
+  - best watchability
+  - live leverage if applicable
+- Reuse preview card logic where possible, but keep this section more compact than a full game detail page
+
+D. TODAY / YESTERDAY RESULTS
+- Keep this section lower on the page
+- Preserve the existing today/yesterday browsing behavior where possible
+- Maintain a clean distinction between upcoming/live/final
+
+==================================================
+2) WATCHLIST TAB
+==================================================
+
+Purpose:
+This tab should feel personalized and active, not like a dead favorites page.
+
+Build the Watchlist tab in this order:
+
+1. Favorite Teams
+2. Followed Pitchers
+3. Watched Game Types
+4. Relevant Alerts
+5. Saved Angles / Saved Preferences summary
+
+Requirements:
+
+A. FAVORITE TEAMS
+- Show followed teams with:
+  - next game
+  - current/opponent context
+  - thesis or daily brief
+  - bullpen status / carryover note if relevant
+
+B. FOLLOWED PITCHERS
+- Show upcoming or recent relevant appearances for saved pitchers
+- Include archetype / vulnerability / short status notes if available
+
+C. WATCHED GAME TYPES
+Examples:
+- pitching duels
+- bullpen mismatch games
+- volatile games
+- fragile favorites
+
+Show active matches from today’s slate.
+
+D. RELEVANT ALERTS
+- Surface only high-signal alerts tied to saved teams/pitchers/game types
+- Examples:
+  - bullpen danger
+  - leverage spot
+  - thesis broken
+  - big carryover impact
+- Keep this compact
+
+E. SAVED ANGLES / PREFERENCES SUMMARY
+- Show a short editable summary of user interests/preferences
+- This should connect conceptually to the More > Saved Preferences area
+
+==================================================
+3) LIVE TAB
+==================================================
+
+Purpose:
+This should become the best tab for checking in during games.
+
+Build the Live tab in this order:
+
+1. Leverage-Ranked Live Games
+2. Live Script Tracker
+3. Live Edge Movement
+4. Bullpen State
+5. Next Inning Watchpoint
+
+Requirements:
+
+A. LEVERAGE-RANKED LIVE GAMES
+- Show live games ranked by leverage / game intensity / importance
+- Use a compact list/card format
+- Prioritize:
+  - close late games
+  - favorite team relevance
+  - high-leverage spots
+
+B. LIVE SCRIPT TRACKER
+- For the most relevant live games, show whether the script is:
+  - on track
+  - drifting
+  - broken
+- Use concise labels and one-line explanations
+
+C. LIVE EDGE MOVEMENT
+- Show model movement from pregame to now
+- Keep this simple and readable
+- Example:
+  - Home edge faded
+  - Script restored
+  - Flip alert
+
+D. BULLPEN STATE
+- Show live bullpen state changes in a compact way
+- Include:
+  - remaining leverage arms
+  - danger status
+  - late-game risk if relevant
+
+E. NEXT INNING WATCHPOINT
+- Show one concise note for what to watch next
+- Keep this near the lower part of the live dashboard or attached to relevant game cards
+
+Important:
+- If there are no live games, show a clean empty state, not a dead page
+- Suggested empty-state behavior:
+  - show upcoming highest-signal game previews
+  - or say there are no live games and surface “next to watch”
+
+==================================================
+4) MORE TAB
+==================================================
+
+Purpose:
+This tab holds secondary utilities and account/app controls.
+
+Build the More tab in this order:
+
+1. Standings+
+2. Model Scorecard
+3. Settings
+4. Saved Preferences
+
+Requirements:
+
+A. STANDINGS+
+- Reuse and upgrade the current standings view
+- It should not just be a plain standings table if you can improve it
+- Include, where available:
+  - standings
+  - recent form
+  - run differential trend
+  - true team strength
+  - volatility or bullpen stress indicators
+- Keep this compact and navigable on mobile
+
+B. MODEL SCORECARD
+- Show recent model calls / lean outcomes
+- Use:
+  - nailed
+  - mixed
+  - missed
+- Keep this honest and not overclaiming
+
+C. SETTINGS
+- Add a clean section/entry point for app settings
+- If app settings already exist, place or link them here
+- If not, add a placeholder/settings shell
+
+D. SAVED PREFERENCES
+- Show/edit saved watchlist preferences, favorite teams, followed game types, etc.
+- This should connect with Watchlist behavior
+
+==================================================
+5) SHARED UX RULES
+==================================================
+
+- Use compact stacked cards
+- Strong section hierarchy
+- Do not overload tabs with long tables unless collapsible
+- Use empty states that still feel useful
+- Hide weak/empty modules instead of showing dead shells
+- Preserve consistent visual language across all tabs
+- Optimize touch targets and spacing for iPhone Safari
+
+==================================================
+6) OPTIONAL POLISH
+==================================================
+
+If cleanly possible:
+- add a compact tab-specific header/title
+- add small section descriptions where needed
+- use lightweight dividers/chips to clarify what each section is for
+
+==================================================
+7) FINAL CHECK
+==================================================
+
+After implementing:
+- summarize what was added to each tab
+- explain how each tab now supports the product behavior loop
+- identify any sections using placeholders vs fully implemented data
+- confirm the tabs feel balanced and no longer leave Favorites/Standings feeling underused
