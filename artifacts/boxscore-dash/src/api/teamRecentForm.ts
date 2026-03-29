@@ -24,6 +24,10 @@ export interface TeamRecentForm {
   currentStreak: string; // "W4", "L2", "T1"
   gamesSampled: number;  // ≤ 10; may be less at start of season
   isApproximated: false; // always false — this is the real computed value
+  /** Total runs scored across the sampled games (divide by gamesSampled for per-game) */
+  l10RunsScored: number;
+  /** Total runs allowed across the sampled games (divide by gamesSampled for per-game) */
+  l10RunsAllowed: number;
 }
 
 interface GameResult {
@@ -82,8 +86,12 @@ function computeFormFromResults(results: GameResult[]): Omit<TeamRecentForm, "te
   let wins = 0;
   let losses = 0;
   let runDiff = 0;
+  let runsScored = 0;
+  let runsAllowed = 0;
 
   for (const g of sample) {
+    runsScored  += g.runsFor;
+    runsAllowed += g.runsAgainst;
     runDiff += g.runsFor - g.runsAgainst;
     if (g.runsFor > g.runsAgainst) wins++;
     else if (g.runsFor < g.runsAgainst) losses++;
@@ -108,6 +116,8 @@ function computeFormFromResults(results: GameResult[]): Omit<TeamRecentForm, "te
     runDiffLast10: runDiff,
     currentStreak,
     gamesSampled: sample.length,
+    l10RunsScored:  runsScored,
+    l10RunsAllowed: runsAllowed,
   };
 }
 

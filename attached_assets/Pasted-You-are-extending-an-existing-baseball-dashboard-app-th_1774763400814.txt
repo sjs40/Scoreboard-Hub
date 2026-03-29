@@ -1,0 +1,107 @@
+You are extending an existing baseball dashboard app that already has real MLB data and a mobile-first UI.
+
+Goal:
+Build the core data/model layer for upcoming game previews.
+
+Important constraints:
+- Do not make sportsbook odds a required dependency yet
+- Do not add public-vs-sharp money
+- Build the preview engine so market odds can be plugged in later
+- Keep logic modular and separate from UI
+- Use clear TypeScript types
+- Optimize for explainable, rule-based outputs rather than black-box predictions
+- Keep all formulas and thresholds easy to tune later
+
+Implementation order for this phase:
+1. True Team Strength
+2. Shared preview data structures
+
+Create a dedicated preview-model folder/lib and implement the following:
+
+1) TRUE TEAM STRENGTH
+Build a reusable per-team rating called trueTeamStrength.
+
+Purpose:
+Represent the baseline quality of a team entering a specific game.
+
+Use these inputs if available:
+- season run differential per game
+- last 10 run differential per game
+- offense quality metric
+- pitching quality metric
+- home field adjustment when relevant
+
+Use a 0–100 style rating centered around 50.
+
+Suggested v1 formula:
+trueTeamStrength =
+  50
+  + seasonRunDiffPerGame * seasonRunDiffWeight
+  + last10RunDiffPerGame * recentRunDiffWeight
+  + offenseIndex * offenseWeight
+  + pitchingIndex * pitchingWeight
+  + homeFieldAdjustment
+
+Requirements:
+- implement offenseIndex and pitchingIndex as normalized values centered around 0
+- keep weights configurable in one place
+- if advanced metrics like wRC+ / FIP proxies are not directly available, create a reasonable proxy from available team stats and clearly isolate the fallback logic
+- return a compact explanation of the strongest drivers of the rating
+
+Suggested output:
+type TrueTeamStrength = {
+  teamId: number;
+  teamName: string;
+  rating: number;
+  offenseIndex: number;
+  pitchingIndex: number;
+  seasonRunDiffPerGame: number;
+  last10RunDiffPerGame: number;
+  homeFieldAdjustment: number;
+  driverNotes: string[];
+};
+
+2) PREVIEW GAME BASE INPUTS
+Create shared structures for upcoming game preview data, including:
+- teams
+- probable pitchers
+- game time
+- venue/home team
+- baseline team strength data
+
+Suggested output:
+type PreviewGameContext = {
+  gamePk: number;
+  gameTime: string;
+  homeTeamId: number;
+  awayTeamId: number;
+  homeTeamName: string;
+  awayTeamName: string;
+  venueName?: string;
+  homeProbablePitcher?: PreviewPitcher;
+  awayProbablePitcher?: PreviewPitcher;
+  homeStrength: TrueTeamStrength;
+  awayStrength: TrueTeamStrength;
+};
+
+3) DATA FETCHING / FALLBACKS
+- Reuse existing MLB data where possible
+- Add utility functions to fetch or assemble probable pitchers and team-level preview inputs
+- Handle missing probable pitchers cleanly
+- Keep all fallback logic explicit and commented
+
+4) DEBUG OUTPUT
+Add development-only logging/helpers so it is easy to inspect:
+- trueTeamStrength for both teams
+- strongest driver notes
+- missing data fallbacks used
+
+5) CODE QUALITY
+- keep formulas in one place
+- separate fetching from calculation
+- add comments for all non-obvious normalization logic
+
+After implementing:
+- summarize files added/changed
+- show sample output for 2 upcoming games
+- identify which fields use direct MLB data vs fallback proxies

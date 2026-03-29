@@ -62,7 +62,28 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 - `src/utils/sorting.ts` — `smartSortGames()`, `isCloseLateGame()` for smart sort logic
 - `src/utils/ratings.ts` — `computeRating()`, `getRatingLabel()`, `classifyHotSignal()`, `classifyColdSignal()`, `getWatchlistAlert()`
 
-**Note on run differential:** Last-10 run diff is prorated from season totals (`Math.round(seasonRunDiff / gamesPlayed * 10)`) — the public MLB Stats API doesn't expose a per-game run log for last 10 in the standings endpoint.
+**Note on run differential:** Real last-10 run diff, wins, losses, runs scored, and runs allowed are computed from actual game logs via `fetchAllTeamRecentForm()` — a bulk schedule fetch over 45 days grouped per team. The standings-based approximation is only used as a fallback if that fetch fails.
+
+**Preview Model** (`src/lib/preview/`) — data/model layer for upcoming game previews:
+- `types.ts` — `TrueTeamStrength`, `PreviewPitcher`, `PreviewGameContext`, `TeamSeasonRecord`, `StrengthDataQuality` types
+- `weights.ts` — all formula weights + league avg constants in one place (`PREVIEW_WEIGHTS`, `LEAGUE_AVG`, `RATING_CLAMP`)
+- `trueTeamStrength.ts` — pure `buildTrueTeamStrength()` function (no network calls)
+- `fetch.ts` — `fetchScheduledGamesRaw()`, `fetchSeasonRecords()`, `fetchRecentFormSafe()` + pitcher parsing helpers
+- `previewContext.ts` — `fetchPreviewContexts()` orchestrates all three data sources in parallel
+- `debug.ts` — DEV-only helpers: `debugPreviewContext()`, `debugAllStrengths()`, `debugDataQuality()` (no-ops in prod)
+- `index.ts` — public re-exports
+
+TrueTeamStrength formula:
+  `rating = 50 + seasonRunDiffPerGame × 3.5 + last10RunDiffPerGame × 4.0 + offenseIndex × 2.0 + pitchingIndex × 2.0 + homeFieldAdjustment`
+  clamped to [10, 90]
+
+Data sources per field:
+- `seasonRunDiffPerGame` → MLB standings API (direct, reliable)
+- `last10RunDiffPerGame` → schedule game logs, real computed
+- `offenseIndex` → (L10 runsScored/G − 4.4 league avg) — proxy, not Statcast
+- `pitchingIndex` → (4.4 − L10 runsAllowed/G) — proxy, not ERA/FIP
+- `homeProbablePitcher.era/whip/k9` → null (schedule hydration doesn't include stats; plug-in point for future pitcher stats fetch)
+- Sportsbook odds → not yet included; designed to be plugged in later
 
 **Design:** Dark theme always active (dark class applied at mount), Tailwind CSS with custom HSL vars.
 
