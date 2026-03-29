@@ -1,0 +1,75 @@
+Now wire the upcoming-game preview system into the UI.
+
+Goal:
+Create a mobile-first Game Preview Card that makes upcoming games easy to scan while still allowing deeper inspection.
+
+Important constraints:
+- Optimize for iPhone Safari
+- Keep the collapsed card compact
+- Use progressive disclosure for deeper details
+- Do not overwhelm the user with numbers in the collapsed state
+- Reuse the preview model outputs already built
+
+Implement the upcoming game preview UI with this structure:
+
+COLLAPSED CARD
+1. matchup + time
+2. probable pitchers
+3. model win probability + model fair odds
+4. lean label + confidence
+5. compact driver chips:
+   - starter edge
+   - bullpen edge
+   - archetype
+6. one-sentence predicted game script
+
+EXPANDED DETAIL
+When the user expands a card, show:
+1. True Team Strength comparison
+2. Starting Pitching Advantage breakdown
+3. Bullpen Strength Differential breakdown
+4. Key Matchup Spotlight
+5. optional compact notes about missing data / lower confidence if needed
+
+Requirements:
+
+1) COLLAPSED PREVIEW CARD
+Show:
+- away team @ home team
+- game time
+- probable pitchers
+- model home/away win percentages
+- model fair American odds
+- lean label
+- confidence indicator
+- one-sentence game script
+- small chips for starter edge, bullpen edge, and archetype
+
+Keep this compact and scannable.
+
+2) EXPANDED BREAKDOWN
+Show small sections/cards for:
+- True Team Strength
+- Starter Advantage
+- Bullpen Differential
+- Key Matchup Spotlight
+
+Use short explanations and compact stat lines.
+
+3) UX / VISUAL HIERARCHY
+- collapsed card should answer “who does the model lean to and why?”
+- expanded state should answer “what is driving the projection?”
+- use concise labels and chips
+- keep the layout clean on mobile
+- do not render giant tables
+
+4) FALLBACKS
+- if probable pitchers are missing, show a clean TBD state
+- if confidence is low, make that visible
+- if some advanced inputs are missing, degrade gracefully instead of breaking the card
+
+5) FINAL CHECK
+After implementing:
+- summarize which components were added/updated
+- confirm the preview card works well on iPhone Safari
+- note any sections hidden or simplified due to missing data
