@@ -1,0 +1,195 @@
+Continue from the shared decision-loop model structure. Do not rewrite unrelated code.
+
+Goal:
+Implement the logic for:
+- Daily Front Door
+- Pregame Intelligence
+
+Important constraints:
+- Keep this explainable and mobile-friendly
+- Reuse existing preview engine outputs
+- Keep calculations and summaries compact
+- Prefer conservative, useful outputs over noisy ones
+
+Implement the following:
+
+==================================================
+A) DAILY FRONT DOOR
+==================================================
+
+1) TONIGHT’S BOARD
+Build a ranked “Tonight’s Board” generator.
+
+It should surface categories like:
+- best_game
+- best_pitching_duel
+- strongest_lean
+- most_fragile_favorite
+- biggest_bullpen_risk
+- most_volatile
+
+Use the preview engine outputs already in the app, including:
+- game preview card data
+- edge indicator / model lean
+- starter advantage
+- bullpen differential
+- predicted game script
+- volatility if already available, or derive a simple version if not
+
+Return a compact list of TonightsBoardItem objects.
+
+2) FAVORITE TEAM DAILY BRIEF
+If a favorite team is configured:
+- build a concise daily brief for that team’s next game
+
+Include:
+- thesis
+- biggest risk
+- bullpen status
+- key matchup
+- confidence
+
+3) MY WATCHLIST
+Add a watchlist model that supports:
+- favorite teams
+- specific pitchers
+- game types like pitching duels / volatile games / bullpen mismatch games
+
+If user state already exists, hook into it.
+If not, create a simple localStorage-based watchlist structure.
+
+Generate watchlist highlight outputs for today’s slate.
+
+4) MODEL SCORECARD
+Build a lightweight recent-model-performance summary.
+
+Do not frame this as betting record.
+Instead summarize recent model calls as:
+- nailed
+- mixed
+- missed
+
+Use existing completed games plus pregame leans where available.
+If insufficient history exists, degrade gracefully.
+
+==================================================
+B) PREGAME INTELLIGENCE
+==================================================
+
+Implement these logic modules:
+
+1) PREGAME THESIS
+Generate:
+- coreThesis
+- whatBreaksIt
+- whatToWatchEarly
+- confidence
+- driverTags
+
+Use existing model outputs:
+- starter advantage
+- bullpen differential
+- predicted game script
+- edge indicator
+- key matchup spotlight
+- lineup fragility
+- pressure pockets
+- pitcher archetype / arsenal vulnerability
+
+2) SWING POINTS
+Create 2 to 3 concise swing points for the game.
+
+Examples:
+- If the home starter gets through 6, the late edge improves
+- If the road bullpen enters by the 5th, the script breaks
+- If the top of the order gets traffic early, the scoring environment shifts
+
+Return compact structured outputs.
+
+3) BULLPEN AVAILABILITY BOARD
+Implement the actual bullpen board logic.
+
+For each team:
+- determine overall status: stable / thin / overworked / fragile
+- generate a danger meter 0–100
+- build a leverage ladder of likely relievers in:
+  - tie / one-run lead
+  - medium leverage
+  - bulk / trailing situations
+
+Use recent usage and freshness logic already started in the bullpen differential model.
+Focus on top leverage relievers.
+
+4) LINEUP FRAGILITY
+Generate:
+- label
+- explanation
+- concentrationScore
+
+Examples:
+- Top-heavy
+- Deep
+- Power-dependent
+- Contact-light
+- Split-reliant
+
+Use lineup-level offensive concentration and shape if available.
+If exact lineup data is missing, fall back to team-level offensive profile.
+
+5) PRESSURE POCKETS
+Generate 1 to 2 likely inning/turnover danger zones.
+
+Examples:
+- Top of order rolling back around in the 5th/6th
+- Third time through pressure begins in the 6th
+- Bottom third likely to reset into a dangerous top-order cluster
+
+Keep output concise.
+
+6) PITCHER ARCHETYPE CARD
+Generate a compact pitcher identity for each probable starter:
+- Bat-Misser
+- Weak-Contact Artist
+- Command Technician
+- Ground-Ball Stabilizer
+- Fly-Ball Risk
+
+Include a one-line explanation.
+
+7) ARSENAL VULNERABILITY
+Generate one concise vulnerability for each probable starter.
+
+Examples:
+- vulnerable to lefty pull power
+- trouble when behind in counts
+- fastball shape can be punished up in the zone
+- contact profile gets worse third time through
+
+Only show if signal is strong enough.
+
+8) AGGREGATION
+Fully implement:
+- buildDailyFrontDoor(...)
+- buildPregameIntelligence(...)
+
+9) DEBUG / VALIDATION
+For at least 3 upcoming games, log:
+- tonight’s board outputs
+- favorite team brief if applicable
+- thesis
+- swing points
+- bullpen board summaries
+- lineup fragility
+- pressure pockets
+- pitcher archetypes
+- arsenal vulnerabilities
+
+10) CODE QUALITY
+- keep each logic area in separate files/modules
+- suppress weak outputs instead of forcing noisy commentary
+- add comments where the rule logic is non-obvious
+
+After implementation:
+- summarize files added/changed
+- show sample outputs
+- note where fallbacks were needed due to missing lineup or reliever-role data

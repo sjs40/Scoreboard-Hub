@@ -42,9 +42,19 @@ export interface LineupFragility {
   /**
    * 0–100 concentration score.  Higher = more concentrated / fragile.
    * A deep, balanced lineup scores near 20; a top-heavy lineup near 80.
-   * Calculated from the wRC+ distribution across batting order positions.
+   * Calculated from the wRC+ distribution across batting order positions when
+   * lineup data is available; derived from team profile when not.
    */
   concentrationScore: number;
+
+  /**
+   * How this fragility assessment was derived.
+   *  - "lineup_data":    computed from actual per-player lineup composition
+   *                      (requires roster + lineup API integration — future)
+   *  - "team_profile":   inferred from aggregate team strength / offense index
+   *                      (current implementation — conservative and honest)
+   */
+  dataSource: "lineup_data" | "team_profile";
 }
 
 // ─── Pressure pockets ─────────────────────────────────────────────────────

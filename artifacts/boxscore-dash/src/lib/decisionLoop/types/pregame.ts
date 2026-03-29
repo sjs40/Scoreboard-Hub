@@ -13,6 +13,7 @@
 import type { BullpenBoard }     from "./bullpen";
 import type { LineupFragility }  from "./lineup";
 import type { PitcherShape }     from "./pitcher";
+import type { SwingPoint }       from "./swingPoints";
 
 // ─── Core pregame thesis ───────────────────────────────────────────────────
 
@@ -95,6 +96,12 @@ export interface PregameIntelligence {
 
   /** The headline narrative and what to watch. */
   thesis: PregameThesis;
+
+  /**
+   * 2–3 conditional swing points: "If X happens, Y follows."
+   * Derived from starter durability, bullpen freshness, and the game script archetype.
+   */
+  swingPoints: SwingPoint[];
 
   /**
    * Inning windows where the game state is most likely to change sharply —

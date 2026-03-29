@@ -22,27 +22,41 @@ import type {
   PitcherShape,
 } from "../types/pitcher";
 import { STARTER, BULLPEN, EDGE, PRESSURE_POCKET } from "../weights";
+import { buildSwingPoints }              from "./buildSwingPoints";
+import { buildBullpenBoardFromAggregate } from "./buildBullpenBoard";
+import { buildLineupFragilityFromProfile } from "./buildLineupFragility";
 
 // ─── Public entry point ───────────────────────────────────────────────────
 
 export function buildPregameIntelligence(
   ctx: PreviewGameContext
 ): PregameIntelligence {
+  const bp = ctx.bullpenDifferential;
+
   return {
-    gamePk:             ctx.gamePk,
-    thesis:             buildPregameThesis(ctx),
-    pressurePockets:    buildPressurePockets(ctx),
-    homePitcherShape:   ctx.starterAdvantage?.homeStarter
+    gamePk:          ctx.gamePk,
+    thesis:          buildPregameThesis(ctx),
+    swingPoints:     buildSwingPoints(ctx),
+    pressurePockets: buildPressurePockets(ctx),
+
+    homePitcherShape: ctx.starterAdvantage?.homeStarter
       ? buildPitcherShape(ctx.starterAdvantage.homeStarter, ctx.homeTeamId)
       : null,
-    awayPitcherShape:   ctx.starterAdvantage?.awayStarter
+    awayPitcherShape: ctx.starterAdvantage?.awayStarter
       ? buildPitcherShape(ctx.starterAdvantage.awayStarter, ctx.awayTeamId)
       : null,
-    // Pending lineup & per-reliever data integrations:
-    homeLineupFragility: null,
-    awayLineupFragility: null,
-    homeBullpenBoard:    null,
-    awayBullpenBoard:    null,
+
+    // Lineup fragility from team-profile fallback (full lineup data: future)
+    homeLineupFragility: buildLineupFragilityFromProfile(ctx.homeStrength),
+    awayLineupFragility: buildLineupFragilityFromProfile(ctx.awayStrength),
+
+    // Bullpen boards from aggregate freshness/quality signals (per-reliever: future)
+    homeBullpenBoard: bp
+      ? buildBullpenBoardFromAggregate(bp.homeBullpen, ctx.homeTeamId, ctx.homeTeamName)
+      : null,
+    awayBullpenBoard: bp
+      ? buildBullpenBoardFromAggregate(bp.awayBullpen, ctx.awayTeamId, ctx.awayTeamName)
+      : null,
   };
 }
 

@@ -10,6 +10,8 @@ export type {
   PregameIntelligence,
 } from "./pregame";
 
+export type { SwingPoint } from "./swingPoints";
+
 export type {
   BullpenRelieverStatus,
   BullpenBoard,
