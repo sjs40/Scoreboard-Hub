@@ -1,0 +1,120 @@
+Now wire the Deep Dive section into the game detail screen.
+
+Goal:
+Add a progressive-depth mobile UI so the user can quickly understand the game, but also drill deeper into the details without clutter.
+
+Important UX rules:
+- Deep Dive sections should be collapsed by default
+- Each collapsed card should show a one-line preview summary
+- The user should be able to expand sections individually
+- Keep the page compact and readable on iPhone Safari
+- Reuse the deep-dive analytics utilities already built
+
+Implement the Deep Dive section with this exact order:
+
+1. Situational Hitting Breakdown
+2. Pitching Breakdown
+3. Advanced Team Stats
+4. Missed Opportunity Log
+5. Player Deep Dive
+
+Requirements:
+
+1) DEEP DIVE SECTION CONTAINER
+Add a “Deep Dive” section below the Explain section and above the raw box score / detailed stats sections.
+
+Use collapsible cards / accordions.
+
+Each collapsed card should show a useful preview line.
+
+2) SITUATIONAL HITTING BREAKDOWN UI
+When collapsed, show a preview like:
+- Dodgers 3-for-7 RISP, Cubs 1-for-10
+
+When expanded, show per-team cards with:
+- RISP
+- 2-out hitting
+- late innings
+- men on
+- bases empty
+- one interpretation note per team
+
+3) PITCHING BREAKDOWN UI
+When collapsed, show a preview like:
+- Dodgers bullpen held, Cubs pen leaked late
+
+When expanded, show per-team starter and bullpen summaries with:
+- IP, H, ER, K, BB
+- inherited runners if available
+- one interpretation tag
+
+4) ADVANCED TEAM STATS UI
+When collapsed, show a preview like:
+- Dodgers: .812 OPS | Cubs: .641 OPS
+
+When expanded, show per-team compact stat cards:
+- OBP
+- SLG
+- OPS
+- BB rate
+- K rate
+- XBH
+- total bases
+- one short interpretation
+
+5) MISSED OPPORTUNITY LOG UI
+When collapsed, show a preview like:
+- Cubs left 3 major chances on the table
+
+When expanded, show top 2 to 4 missed chances per team:
+- inning
+- base/out state
+- result
+- short why-it-mattered note
+
+Keep it very readable on mobile.
+
+6) PLAYER DEEP DIVE UI
+Add tap-to-expand player detail from the Impact Players section, or use a compact expandable card inside Deep Dive.
+
+For hitters show:
+- line
+- RBI
+- runs
+- XBH
+- strikeouts
+- LOB
+- contribution % of team runs
+- short interpretation
+
+For pitchers show:
+- role
+- IP
+- H
+- ER
+- K
+- BB
+- HR allowed
+- inherited runners if available
+- short interpretation
+
+Do not turn this into a giant player table.
+Keep it focused on the most relevant players.
+
+7) MOBILE UX / VISUAL HIERARCHY
+- use compact stacked cards
+- preserve strong separation between Overview / Explain / Deep Dive
+- deep dive should feel optional, not required
+- avoid oversized charts or huge tables
+- use short headings and concise copy
+
+8) FALLBACKS
+- if a deep-dive subsection has weak or missing data, hide just that subsection
+- do not render empty accordions
+- keep previews honest and concise
+
+9) FINAL CHECK
+After implementing:
+- summarize which components were added/updated
+- explain how collapsed preview lines are generated
+- confirm the game detail page still feels clean and not overloaded on iPhone Safari

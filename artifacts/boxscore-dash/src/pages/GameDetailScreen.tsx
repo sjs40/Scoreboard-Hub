@@ -3,11 +3,13 @@ import { useBoxscore } from "@/hooks/useBoxscore";
 import { useGameInterpretation } from "@/hooks/useGameInterpretation";
 import { useGameOverview } from "@/hooks/useGameOverview";
 import { useScoringPlays } from "@/hooks/useScoringPlays";
+import { useDeepDive } from "@/hooks/useDeepDive";
 import { ScoringPlaysCard } from "@/components/ScoringPlaysCard";
 import { GameSummaryStripCard } from "@/components/overview/GameSummaryStripCard";
 import { WinProfileTagsCard } from "@/components/overview/WinProfileTagsCard";
 import { TeamComparisonCard } from "@/components/overview/TeamComparisonCard";
 import { GameControlPressureCard } from "@/components/overview/GameControlPressureCard";
+import { DeepDiveSection } from "@/components/deepDive/DeepDiveSection";
 import type { Game, BoxscorePlayer, LinescoreData } from "@/types";
 import type {
   GameInterpretation,
@@ -546,6 +548,7 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
   const { data: boxscore, isLoading, isError } = useBoxscore(game.id);
   const { data: interp, isLoading: interpLoading } = useGameInterpretation(boxscore);
   const overview = useGameOverview(boxscore, interp?.gameFeel.primaryLabel);
+  const { data: deepDive, isLoading: deepDiveLoading } = useDeepDive(boxscore);
 
   const isFinalOrLive = game.status === "final" || game.status === "live";
   const { data: scoringPlaysData } = useScoringPlays(game.id, isFinalOrLive);
@@ -722,6 +725,27 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
           {/* ── DEEP DIVE ───────────────────────────────────────── */}
           {activeSection === "deep-dive" && (
             <div className="px-4 pb-8 space-y-3">
+
+              {/* Analytics accordions — loading skeleton */}
+              {deepDiveLoading && !deepDive && (
+                <div className="space-y-2.5 animate-pulse">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-12 rounded-2xl border border-gray-700/40 bg-gray-800/70" />
+                  ))}
+                </div>
+              )}
+
+              {/* Analytics accordions — live data */}
+              {deepDive && (
+                <DeepDiveSection
+                  deepDive={deepDive}
+                  boxscore={boxscore}
+                  awayAbbr={game.awayTeamAbbr}
+                  homeAbbr={game.homeTeamAbbr}
+                />
+              )}
+
+              {/* ── Raw stats below the accordion analytics ── */}
 
               {/* Line Score */}
               {boxscore.linescore && boxscore.linescore.innings.length > 0 && (
