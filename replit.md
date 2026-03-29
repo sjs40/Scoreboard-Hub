@@ -32,8 +32,13 @@ Mobile-first MLB baseball dashboard optimized for iPhone Chrome. Dark theme, no 
 - `src/utils/gameInterpretation/surprisingStat.ts` — Part 6: ranked rules for most surprising game stat (outhit but won, 0-for RISP, never trailed, etc.)
 - `src/utils/gameInterpretation/index.ts` — `interpretGame(input)` aggregator; pure synchronous function, all inputs pre-fetched
 
+**Play-by-Play API Note:**
+- `play.about` does NOT include `outs` — outs live at `play.count.outs` (post-play count, 0–3).
+- Pre-play base state is derived from the PREVIOUS play's `matchup.postOnFirst/Second/Third` (stationary runners don't appear in `runners[]`).
+- `buildPrePlayStates(plays)` in `helpers.ts` handles this correctly for all deep-dive modules.
+
 **Game Detail:**
-- `src/api/gameDetail.ts` — `fetchBoxscore(gamePk)`: parallel fetches boxscore + linescore. `fetchMultipleBoxscores()` for spotlight.
+- `src/api/gameDetail.ts` — `fetchBoxscore(gamePk)`: parallel fetches boxscore + linescore. `fetchMultipleBoxscores()` for spotlight. `fetchPlayByPlay()` captures `count.outs` and `matchup.postOn*` fields.
 - `src/hooks/useBoxscore.ts` — React Query, 30s stale, 60s refetch (live-aware)
 - `src/hooks/useSpotlight.ts` — Computes spotlight from today's/yesterday's completed games
 - `src/pages/GameDetailScreen.tsx` — Line score table, pitching card, hitting card; pushed as state-based overlay from App.tsx

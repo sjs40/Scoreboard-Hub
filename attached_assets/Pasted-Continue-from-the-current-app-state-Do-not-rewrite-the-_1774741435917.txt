@@ -1,0 +1,155 @@
+Continue from the current app state. Do not rewrite the structure.
+
+Goal:
+Build the analytics/data layer for the Deep Dive section of the game detail page.
+
+We are adding these deep-dive features:
+- Situational Hitting Breakdown
+- Pitching Breakdown
+- Advanced Team Stats
+- Missed Opportunity Log
+- Player Deep Dive
+
+Important constraints:
+- keep logic modular and separate from UI
+- use existing MLB API data where possible
+- use rule-based logic and compact outputs
+- make the outputs easy to render in collapsible mobile cards
+- do not implement full UI yet unless needed for testing
+
+Implement the following reusable utilities and typed outputs:
+
+1) SITUATIONAL HITTING BREAKDOWN
+For each team compute:
+- RISP performance
+- 2-out hitting
+- late innings hitting (7+)
+- men on base hitting
+- bases empty hitting
+
+Return compact values like:
+- risp: "1-for-10"
+- twoOut: "0-for-6"
+- late: "1-for-5"
+- menOn: "4-for-18"
+- basesEmpty: "5-for-17"
+
+Also generate one short interpretation:
+- Failed in key spots
+- Timely late hitting
+- Productive with men on
+- Empty pressure
+
+2) PITCHING BREAKDOWN
+For each team split pitching into:
+- starter summary
+- bullpen summary
+
+Starter summary:
+- IP
+- H
+- ER
+- K
+- BB
+- pitch count if available
+
+Bullpen summary:
+- IP
+- H
+- ER
+- K
+- BB
+- inherited runners scored / stranded if available
+
+Generate interpretation tags:
+- Starter Dominance
+- Quality Start Wasted
+- Bullpen Held
+- Bullpen Leak
+- Late Collapse
+
+3) ADVANCED TEAM STATS
+For each team compute compact advanced game stats:
+- OBP
+- SLG
+- OPS
+- BB rate
+- K rate
+- extra-base hits
+- total bases
+
+Also generate one short interpretation:
+- High traffic, weak conversion
+- Power-driven offense
+- Low-contact game
+- Disciplined approach
+- Empty OBP
+
+4) MISSED OPPORTUNITY LOG
+For each team identify the top 2 to 4 missed chances.
+
+A missed chance should capture moments like:
+- bases loaded, 1 out → 0 runs
+- 2 on, 0 out → 0 runs
+- tying run in scoring position late → no score
+- repeated traffic in one inning with no conversion
+
+For each missed chance return:
+- inning
+- halfInning
+- baseOutState summary
+- result summary
+- runsScored
+- shortWhyItMattered
+
+Use play-by-play if available; otherwise derive from scoring chance states as best as possible.
+
+5) PLAYER DEEP DIVE
+Create a deeper derived view for players selected from Impact Players or tapped in box score context.
+
+For hitters return:
+- line
+- RBI
+- runs
+- extra-base hits
+- strikeouts
+- left on base
+- RISP contributions if available
+- contributionPercent of team runs
+
+For pitchers return:
+- role
+- IP
+- H
+- ER
+- K
+- BB
+- HR allowed
+- inherited runners stranded/scored if available
+
+Also return a short interpretation:
+- Carried Offense
+- Big RBI Night
+- Empty Line
+- Dominant Start
+- High-Leverage Relief
+- Damage Outing
+
+6) AGGREGATION
+Create a deep-dive aggregation function returning:
+- situationalHitting
+- pitchingBreakdown
+- advancedTeamStats
+- missedOpportunityLog
+- playerDeepDive helpers
+
+7) CODE QUALITY
+- keep utilities in a dedicated lib structure
+- keep thresholds configurable
+- add comments where the logic is non-obvious
+- do not clutter with UI yet
+
+After implementation:
+- summarize all new utilities/files
+- log sample outputs for at least 2 games
+- explain where play-by-play is required vs boxscore-derived fallback

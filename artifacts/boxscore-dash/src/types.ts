@@ -157,7 +157,13 @@ export interface Play {
   matchup: {
     batter: { id: number; fullName: string };
     pitcher: { id: number; fullName: string };
+    /** Who's on base AFTER this play resolves (used to compute pre-play state for next play). */
+    postOnFirst:  { id: number; fullName: string } | null;
+    postOnSecond: { id: number; fullName: string } | null;
+    postOnThird:  { id: number; fullName: string } | null;
   };
+  /** Out count AFTER this play (0–3). For non-out plays equals the pre-play out count. */
+  count: { outs: number };
   runners: Array<{
     movement: { start: string | null; end: string | null; isOut: boolean };
     details: { runner: { id: number; fullName: string }; event: string };

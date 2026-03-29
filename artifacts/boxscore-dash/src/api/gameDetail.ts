@@ -212,6 +212,8 @@ export async function fetchPlayByPlay(gamePk: string | number): Promise<Play[]> 
         awayScore: p.result?.awayScore ?? 0,
         homeScore: p.result?.homeScore ?? 0,
       },
+      // count.outs = outs AFTER this play (for non-out plays = pre-play outs)
+      count: { outs: p.count?.outs ?? 0 },
       matchup: {
         batter: {
           id: p.matchup?.batter?.id ?? 0,
@@ -221,6 +223,9 @@ export async function fetchPlayByPlay(gamePk: string | number): Promise<Play[]> 
           id: p.matchup?.pitcher?.id ?? 0,
           fullName: p.matchup?.pitcher?.fullName ?? "",
         },
+        postOnFirst:  p.matchup?.postOnFirst  ? { id: p.matchup.postOnFirst.id  ?? 0, fullName: p.matchup.postOnFirst.fullName  ?? "" } : null,
+        postOnSecond: p.matchup?.postOnSecond ? { id: p.matchup.postOnSecond.id ?? 0, fullName: p.matchup.postOnSecond.fullName ?? "" } : null,
+        postOnThird:  p.matchup?.postOnThird  ? { id: p.matchup.postOnThird.id  ?? 0, fullName: p.matchup.postOnThird.fullName  ?? "" } : null,
       },
       runners: (p.runners ?? []).map((r: MLBRunner) => ({
         movement: {
@@ -282,6 +287,8 @@ interface MLBPlay {
     isTopInning?: boolean;
     isScoringPlay?: boolean;
   };
+  /** Out count AFTER the play resolves (0–3). */
+  count?: { balls?: number; strikes?: number; outs?: number };
   result?: {
     event?: string;
     description?: string;
@@ -292,6 +299,10 @@ interface MLBPlay {
   matchup?: {
     batter?: { id?: number; fullName?: string };
     pitcher?: { id?: number; fullName?: string };
+    /** Base occupancy AFTER the play resolves. */
+    postOnFirst?:  { id?: number; fullName?: string } | null;
+    postOnSecond?: { id?: number; fullName?: string } | null;
+    postOnThird?:  { id?: number; fullName?: string } | null;
   };
   runners?: MLBRunner[];
 }
