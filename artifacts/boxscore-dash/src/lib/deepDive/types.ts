@@ -13,6 +13,7 @@ export interface DeepDiveInput {
   home: TeamBoxscore;
   innings: InningLine[];
   plays?: Play[];   // optional — enables 2-out/late/menOn splits and missed opportunities
+  isLive?: boolean; // when true, suppresses premature "Short Outing" for starters still pitching
 }
 
 // ─── 1. Situational Hitting ───────────────────────────────────────────────────
@@ -102,10 +103,18 @@ export interface TeamAdvancedStats {
   slg: number;
   /** OBP + SLG */
   ops: number;
-  /** BB / (AB + BB) */
+  /** BB / (AB + BB) — kept for interpretation logic */
   bbRate: number;
-  /** K / (AB + BB) */
+  /** K / (AB + BB) — kept for interpretation logic */
   kRate: number;
+  /** Raw walk count */
+  bb: number;
+  /** Raw strikeout count */
+  k: number;
+  /** Total plate appearances (AB + BB proxy) */
+  bf: number;
+  /** Total hits */
+  h: number;
   extraBaseHits: number;
   totalBases: number;
   /** Formatted for display: "OBP .334 · SLG .421 · OPS .755" */

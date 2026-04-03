@@ -32,6 +32,7 @@ export function useDeepDive(boxscore: GameBoxscore | undefined) {
         home: boxscore.home,
         innings,
         plays,
+        isLive: boxscore.status === "live",
       });
 
       // Attach video clips to missed opportunities
