@@ -36,8 +36,8 @@ export function buildDeepDive(input: DeepDiveInput): GameDeepDive {
     ],
 
     pitchingBreakdown: [
-      computeTeamPitchingBreakdown(away, home.runs),
-      computeTeamPitchingBreakdown(home, away.runs),
+      computeTeamPitchingBreakdown(away, home.runs, input.isLive),
+      computeTeamPitchingBreakdown(home, away.runs, input.isLive),
     ],
 
     advancedTeamStats: [

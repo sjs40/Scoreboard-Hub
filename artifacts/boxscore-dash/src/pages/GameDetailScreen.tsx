@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { recordGameLean, recordGameResult } from "@/lib/decisionLoop";
 import { useBoxscore } from "@/hooks/useBoxscore";
 import { useGameInterpretation } from "@/hooks/useGameInterpretation";
 import { useGameOverview } from "@/hooks/useGameOverview";
@@ -24,7 +25,6 @@ import type {
   TurningPoint,
   TeamPressureNote,
   WhyItMatteredResult,
-  SurprisingStat,
 } from "@/utils/gameInterpretation";
 
 type Section = "overview" | "explain" | "deep-dive" | "plays" | "intel";
@@ -218,20 +218,6 @@ function WhyItMatteredCard({ why }: { why: WhyItMatteredResult }) {
   );
 }
 
-// ─── Most Surprising Stat card ────────────────────────────────────────────────
-
-function SurprisingStatCard({ stat }: { stat: SurprisingStat }) {
-  return (
-    <DetailCard title="Stat of the Game">
-      <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">
-        {stat.title}
-      </p>
-      <p className="text-sm font-bold text-white mb-1.5 leading-snug">{stat.statLine}</p>
-      <p className="text-xs text-gray-400 leading-relaxed">{stat.shortExplanation}</p>
-    </DetailCard>
-  );
-}
-
 // ─── Interpretation skeleton (while play-by-play loads) ──────────────────────
 
 function InterpretationSkeleton() {
@@ -415,12 +401,12 @@ function BatterRow({ batter }: { batter: BoxscorePlayer }) {
   if (b.bb > 0) extras.push(`${b.bb}BB`);
   if (b.k > 0) extras.push(`${b.k}K`);
   return (
-    <div className="flex items-center py-2 border-b border-gray-700/25 last:border-0 gap-3">
-      <span className="text-[13px] font-medium text-white flex-1 truncate">{batter.name}</span>
-      <div className="flex items-center gap-2 shrink-0">
-        <span className="text-sm font-bold text-white tabular-nums">{b.h}-{b.ab}</span>
+    <div className="grid grid-cols-2 items-baseline py-2 border-b border-gray-700/25 last:border-0 gap-2">
+      <span className="text-[13px] font-medium text-white truncate">{batter.name}</span>
+      <div className="flex items-baseline gap-2 min-w-0">
+        <span className="text-sm font-bold text-white tabular-nums shrink-0">{b.h}-{b.ab}</span>
         {extras.length > 0 && (
-          <span className="text-xs text-gray-500 tabular-nums">{extras.join(", ")}</span>
+          <span className="text-xs text-gray-500 tabular-nums truncate">{extras.join(", ")}</span>
         )}
       </div>
     </div>
@@ -511,6 +497,26 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
   const homeScore = boxscore?.linescore?.home.runs ?? game.homeScore;
   const hasScore  = awayScore !== undefined && homeScore !== undefined;
   const hasPlays  = (scoringPlaysData?.plays.length ?? 0) > 0;
+
+  // ── Scorecard persistence ──────────────────────────────────────────────────
+  // Record the pregame lean once the preview context is available.
+  // recordGameLean() is idempotent — duplicate gamePk entries are ignored.
+  useEffect(() => {
+    if (ctx) recordGameLean(ctx);
+  }, [ctx]);
+
+  // Record the outcome once the final-game review is built.
+  useEffect(() => {
+    if (!outcomeReview || !boxscore) return;
+    const awayScore = boxscore.linescore?.away.runs ?? 0;
+    const homeScore = boxscore.linescore?.home.runs ?? 0;
+    const wasClose  = Math.abs(awayScore - homeScore) <= 1;
+    recordGameResult(
+      outcomeReview.gamePk,
+      outcomeReview.thesisResult.result !== "wrong",
+      wasClose,
+    );
+  }, [outcomeReview, boxscore]);
 
   // Show Intel tab on live games if we have live state, or on scheduled if pregame is available
   const showIntelTab = game.status === "live" && !!liveState;
@@ -634,15 +640,8 @@ export function GameDetailScreen({ game, onBack }: GameDetailScreenProps) {
                 <WinProfileTagsCard result={overview.winProfileTags} />
               )}
 
-              {interp && (
-                <>
-                  {interp.whyItMattered && (
-                    <WhyItMatteredCard why={interp.whyItMattered} />
-                  )}
-                  {interp.mostSurprisingStat && (
-                    <SurprisingStatCard stat={interp.mostSurprisingStat} />
-                  )}
-                </>
+              {interp && interp.whyItMattered && (
+                <WhyItMatteredCard why={interp.whyItMattered} />
               )}
 
               {/* C. By the Numbers */}

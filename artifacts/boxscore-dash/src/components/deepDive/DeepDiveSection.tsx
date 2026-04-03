@@ -68,10 +68,6 @@ function fmtStat(n: number, decimals = 3): string {
   return n.toFixed(decimals).replace(/^0/, "");
 }
 
-function fmtPct(n: number): string {
-  return `${(n * 100).toFixed(0)}%`;
-}
-
 // ─── Accordion base ───────────────────────────────────────────────────────────
 
 function AccordionCard({
@@ -266,8 +262,10 @@ function AdvancedStatsTeamBlock({ data }: { data: TeamAdvancedStats }) {
         <StatRow label="OBP"  value={fmtStat(data.obp)} />
         <StatRow label="SLG"  value={fmtStat(data.slg)} />
         <StatRow label="OPS"  value={fmtStat(data.ops)} />
-        <StatRow label="BB%"  value={fmtPct(data.bbRate)} />
-        <StatRow label="K%"   value={fmtPct(data.kRate)} muted />
+        <StatRow label="H"    value={String(data.h)} />
+        <StatRow label="BB"   value={String(data.bb)} />
+        <StatRow label="K"    value={String(data.k)} muted />
+        <StatRow label="BF"   value={String(data.bf)} muted />
         <StatRow label="XBH"  value={String(data.extraBaseHits)} />
         <StatRow label="TB"   value={String(data.totalBases)} muted />
       </div>

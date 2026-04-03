@@ -56,6 +56,7 @@ function selectTags(
   starter: PitcherLineSummary | null,
   bullpen: BullpenSummary,
   teamWon: boolean,
+  isLive: boolean = false,
 ): PitchingTag[] {
   const tags: PitchingTag[] = [];
 
@@ -70,7 +71,10 @@ function selectTags(
       if (!teamWon) tags.push("Quality Start Wasted");
       else          tags.push("Quality Start");
     } else if (ip < SHORT_IP) {
-      tags.push("Short Outing");
+      // Only fire "Short Outing" once the starter has been removed.
+      // In a live game, no relievers yet means the starter is still pitching.
+      const starterRemoved = !isLive || bullpen.pitchers.length > 0;
+      if (starterRemoved) tags.push("Short Outing");
     }
   }
 
@@ -121,6 +125,7 @@ function buildSummary(
 export function computeTeamPitchingBreakdown(
   team: TeamBoxscore,
   opponentRuns: number,
+  isLive: boolean = false,
 ): TeamPitchingBreakdown {
   const teamWon = team.runs > opponentRuns;
 
@@ -132,7 +137,7 @@ export function computeTeamPitchingBreakdown(
   const starter  = lines[0] ?? null;
   const relievers = lines.slice(1);
   const bullpen  = sumBullpen(relievers);
-  const tags     = selectTags(starter, bullpen, teamWon);
+  const tags     = selectTags(starter, bullpen, teamWon, isLive);
   const summary  = buildSummary(starter, bullpen, tags);
 
   return {
